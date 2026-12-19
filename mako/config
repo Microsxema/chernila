@@ -1,0 +1,24 @@
+# chernila: всплывающие уведомления в стиле карточек на столе
+font=JetBrainsMono NF 11
+background-color=#282726
+text-color=#cecdc3
+border-color=#da702c
+border-size=2
+border-radius=0
+width=420
+height=200
+padding=14,20
+margin=20
+layer=overlay
+default-timeout=15000
+progress-color=over #4a3022
+
+[urgency=low]
+border-color=#878580
+
+[urgency=critical]
+border-color=#d14d41
+default-timeout=0
+
+[mode=do-not-disturb]
+invisible=1

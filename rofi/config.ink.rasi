@@ -1,0 +1,15 @@
+/* chernila-ink: чёрная строка поиска и список прямо на фоне */
+configuration {
+    show-icons: false;
+    drun-display-format: "{name}  [<span size='small' style='italic'>({generic})</span>]";
+}
+@theme "/dev/null"
+* { background-color: transparent; text-color: #cecdc3; font: "JetBrainsMono NF 12"; }
+window   { fullscreen: true; background-color: #1c1b1a; }
+mainbox  { padding: 34% 30% 0; spacing: 18px; children: [ inputbar, listview ]; }
+inputbar { background-color: #282726; padding: 14px; children: [ entry ]; }
+entry    { text-color: #da702c; placeholder: ""; }
+listview { expand: false; lines: 10; spacing: 6px; scrollbar: false; }
+element  { padding: 4px 8px; }
+element-text { text-color: inherit; }
+element selected { text-color: #da702c; }

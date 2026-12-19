@@ -1,0 +1,10 @@
+#!/bin/sh
+# Все проверки одной командой.
+set -eu
+cd "$(dirname "$0")/.."
+python3 -c 'import ast, glob; [ast.parse(open(f, encoding="utf-8").read(), f) for f in glob.glob("**/*.py", recursive=True)]'
+for f in *.sh */*.sh; do sh -n "$f"; done
+PYTHONDONTWRITEBYTECODE=1 python3 -W ignore tests/test_logic.py
+tests/test_install.sh
+tests/test_ui.sh
+echo "всё прошло"

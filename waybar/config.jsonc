@@ -1,0 +1,67 @@
+// chernila: раскладка как у unixobserver/dots
+{
+    "layer": "top",
+    "position": "top",
+    "height": 34,
+    "margin-top": 12,
+    "margin-left": 16,
+    "margin-right": 16,
+    "reload_style_on_change": true,
+    "modules-left": ["custom/menu", "sway/workspaces"],
+    "modules-center": ["sway/mode"],
+    "modules-right": ["tray", "group/info", "network", "group/screen", "group/sound", "group/system", "clock", "custom/power"],
+    "network": { "interval": 3, "format-wifi": "↓{bandwidthDownBytes:>8} ↑{bandwidthUpBytes:>8}  {signalStrength}% \uf1eb",
+        "format-ethernet": "↓{bandwidthDownBytes:>8} ↑{bandwidthUpBytes:>8}  \uf0e8",
+        "format-disconnected": "нет сети \uf127",
+        "tooltip-format": "{essid} {ifname}\n{ipaddr}/{cidr}\n↓ {bandwidthDownBytes}  ↑ {bandwidthUpBytes}",
+        "on-click": "swaymsg exec \\$once \\$term_float ~/.config/sway/chernila/network.sh" },
+    "custom/power": { "format": "\uf011", "tooltip": false,
+        "on-click": "swaymsg exec '~/.config/sway/chernila/power.sh \"$wall\"'" },
+    "group/info": { "orientation": "horizontal", "modules": ["custom/weather", "sway/language"] },
+    "group/screen": { "orientation": "horizontal", "modules": ["custom/idle_inhibitor", "custom/sunset", "backlight"] },
+    "group/sound": { "orientation": "horizontal", "modules": ["pulseaudio", "pulseaudio#mic"] },
+    "group/system": { "orientation": "horizontal", "modules": ["temperature", "cpu", "memory", "battery"] },
+    "pulseaudio#mic": { "format": "{format_source}", "format-source": "\uf130", "format-source-muted": "\uf131",
+        "on-click": "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle" },
+    "custom/menu": { "format": "\uf1b2", "tooltip": false, "on-click": "swaymsg exec \\$menu" },
+    "sway/workspaces": { "persistent-workspaces": { "1": [], "2": [], "3": [], "4": [], "5": [] } },
+    "custom/weather": {
+        "format": "{}", "tooltip": true, "interval": 3600, "return-type": "json",
+        "exec": "/usr/share/sway/scripts/weather.py"
+    },
+    "sway/language": { "format": "{short}", "min-length": 2, "on-click": "swaymsg input type:keyboard xkb_switch_layout next" },
+    "pulseaudio": { "format": "{volume}% \uf028", "format-muted": "{volume}% \uf026",
+        "on-click": "swaymsg exec \\$pulseaudio", "on-click-right": "swaymsg exec \\$volume_mute" },
+    "custom/idle_inhibitor": {
+        "interval": 60, "return-type": "json", "signal": 15,
+        "format": "{icon}", "format-icons": { "on": "\udb81\udcb3", "off": "\udb81\udcb2" },
+        "exec": "inhibit-idle | jq -c '.class = .alt'",
+        "on-click": "inhibit-idle off; inhibit-idle interactive",
+        "on-click-middle": "inhibit-idle off"
+    },
+    "custom/sunset": {
+        "interval": "once", "return-type": "json", "signal": 6, "tooltip": true,
+        "format": "{icon}", "format-icons": { "on": "\udb80\udf35", "off": "\udb80\udf36" },
+        "exec": "/usr/share/sway/scripts/sunset.sh | jq -c '.class = .alt'",
+        "exec-if": "/usr/share/sway/scripts/sunset.sh check",
+        "on-click": "/usr/share/sway/scripts/sunset.sh toggle"
+    },
+    "backlight": {
+        "format": "{percent}% {icon}", "format-icons": ["\udb80\udcde", "\udb80\udcdf", "\udb80\udce0"],
+        "on-scroll-up": "swaymsg exec \\$brightness_up",
+        "on-scroll-down": "swaymsg exec \\$brightness_down"
+    },
+    "cpu": { "interval": 10, "format": "{usage}% \uf2db" },
+    "temperature": { "interval": 5, "critical-threshold": 90, "format": "{temperatureC}°C \uf2c9" },
+    "memory": { "interval": 10, "format": "{percentage}% \uf0c9" },
+    "battery": { "interval": 30, "states": { "critical": 15 }, "format": "{capacity}% \uf240", "format-charging": "{capacity}% \uf0e7" },
+    "tray": {
+        "icon-size": 16, "spacing": 10,
+        "icons": {
+            "Happ": "$HOME/.config/sway/chernila/icons/happ.png",
+            "TelegramDesktop": "$HOME/.config/sway/chernila/icons/telegram.png",
+            "flameshot": "$HOME/.config/sway/chernila/icons/flameshot.png"
+        }
+    },
+    "clock": { "on-click": "kill -USR1 \"$(cat \"$XDG_RUNTIME_DIR/chernila-calendar.pid\")\"", "interval": 30, "format": "{:L%a %d %b  %H:%M}", "tooltip": false }
+}
