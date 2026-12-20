@@ -1,8 +1,8 @@
 #!/bin/sh
-# цвета Flameshot; apply.sh ink|paper. Остальные настройки не трогаем.
+# цвета Flameshot. Остальные настройки не трогаем.
 set -eu
 f="$HOME/.config/flameshot/flameshot.ini"
-if [ "$1" = paper ]; then ui='#bc5215'; contrast='#100f0f'; else ui='#da702c'; contrast='#282726'; fi
+ui='#da702c'; contrast='#282726'
 mkdir -p "${f%/*}"
 [ -f "$f" ] || printf '[General]\n' > "$f"
 grep -q '^\[General\]' "$f" || printf '[General]\n' >> "$f"

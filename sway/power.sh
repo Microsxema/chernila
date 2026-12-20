@@ -2,7 +2,7 @@
 # Меню выключения: крупные значки. Порядок: блокировка, сон, гибернация,
 # перезагрузка, выключение, выход из Sway.
 wall=${1:-#1c1b1a}
-if [ "$wall" = "#f2f0e5" ]; then fg="#100f0f"; sel="#bc5215"; else fg="#cecdc3"; sel="#da702c"; fi
+fg="#cecdc3"; sel="#da702c"
 choice=$(printf '\uf023\n\uf236\n\uf2db\n\uf01e\n\uf011\n\uf08b\n' | rofi -dmenu -format i -no-custom -p "" -theme-str "
 window   { fullscreen: true; background-color: $wall; }
 mainbox  { padding: 38% 5% 0; children: [ listview ]; }

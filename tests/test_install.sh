@@ -14,8 +14,8 @@ echo 'моё mako' > "$tmp/home/.config/mako/config"
 echo '/* моё gtk */' > "$tmp/home/.config/gtk-4.0/gtk.css"
 cp -a "$tmp/home/.config" "$tmp/before"
 
-run install.sh paper
-run install.sh ink
+run install.sh
+run install.sh  # повторная установка не портит копию
 for f in desk drawer work workdata agenda projects stickers tunnels servers tasks panel; do
     [ -f "$tmp/home/.config/sway/chernila/$f.py" ] || { echo "не установлен $f.py"; exit 1; }
 done

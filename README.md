@@ -17,7 +17,7 @@
 - цвета Terminator без заголовка окна;
 - отступы между окнами, номера столов без значков программ.
 
-Есть и светлый вариант `paper`.
+Тема только тёмная.
 
 ## Установка
 
@@ -25,7 +25,7 @@
 
     git clone https://github.com/Microsxema/chernila
     cd chernila
-    ./install.sh ink      # или paper
+    ./install.sh
 
 Перед первой установкой настройки копируются в `~/.config-backup-chernila`.
 
@@ -111,7 +111,7 @@
 
 ## Файлы
 
-    themes/      цвета для Sway (ink, paper)
+    themes/      цвета для Sway
     sway/        отступы, клавиши, меню выключения
     waybar/      панель
     rofi/        меню программ

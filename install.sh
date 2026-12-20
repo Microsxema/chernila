@@ -1,8 +1,6 @@
 #!/bin/sh
-# Использование: ./install.sh [ink|paper]
+# Использование: ./install.sh (тема только тёмная)
 set -eu
-variant=${1:-ink}
-case $variant in ink|paper) ;; *) echo "Использование: $0 [ink|paper]" >&2; exit 1 ;; esac
 src=$(cd "$(dirname "$0")" && pwd)
 cfg=$HOME/.config
 bak=$HOME/.config-backup-chernila
@@ -40,15 +38,15 @@ mkdir -p "$cfg/sway/themes" "$cfg/sway/config.d" "$cfg/sway/chernila" "$cfg/wayb
 keep foot grep -qs chernila "$cfg/foot/foot-theme.ini"
 keep lxqt grep -qs chernila "$cfg/lxqt/lxqt.conf"
 mkdir -p "$cfg/lxqt"
-cp "$src/lxqt/lxqt.$variant.conf" "$cfg/lxqt/lxqt.conf"
+cp "$src/lxqt/lxqt.ink.conf" "$cfg/lxqt/lxqt.conf"
 keep wlsunset grep -qs chernila "$cfg/wlsunset/config"
 mkdir -p "$cfg/wlsunset"
 cp "$src/wlsunset/config" "$cfg/wlsunset/config"
 "$src/lxqt/folders.sh"
 keep qt6ct test -e "$cfg/qt6ct/colors/chernila.conf"
-"$src/qt6ct/apply.sh" "$variant"
+"$src/qt6ct/apply.sh"
 mkdir -p "$cfg/foot"
-cp "$src/foot/foot-theme.$variant.ini" "$cfg/foot/foot-theme.ini"
+cp "$src/foot/foot-theme.ink.ini" "$cfg/foot/foot-theme.ini"
 mkdir -p "$cfg/nwg-wrapper"
 cp "$src/nwg/help.sh" "$src/nwg/style.css" "$cfg/nwg-wrapper/"
 cp "$src/sway/power.sh" "$src/sway/board.sh" "$src/sway/network.sh" "$src/sway/numbers.sh" "$src/sway/stickers.py" "$src/sway/panel.py" "$src/sway/tunnels.py" "$src/sway/tasks.py" "$src/sway/desk.py" "$src/sway/drawer.py" "$src/sway/servers.py" "$src/sway/projects.py" "$src/sway/agenda.py" "$src/sway/work.py" "$src/sway/workdata.py" "$cfg/sway/chernila/"
@@ -57,21 +55,24 @@ for n in happ telegram flameshot; do
     rsvg-convert -w 64 -h 64 "$src/icons/$n.svg" -o "$cfg/sway/chernila/icons/$n.png"
 done
 sed "s|\$HOME/|$HOME/|g" "$src/waybar/config.jsonc" > "$cfg/waybar/config.jsonc"
-cp -r "$src/themes/chernila-ink" "$src/themes/chernila-paper" "$cfg/sway/themes/"
+cp -r "$src/themes/chernila-ink" "$cfg/sway/themes/"
+rm -rf "$cfg/sway/themes/chernila-paper"  # светлый вариант из прежних версий
 cp "$src/sway/99-zz-chernila.conf" "$cfg/sway/config.d/"
 mkdir -p "$cfg/sway/definitions.d"
 cp "$src/sway/definitions.conf" "$cfg/sway/definitions.d/99-zz-chernila.conf"
 keep gtklock grep -qs chernila "$cfg/gtklock/style.css"
 mkdir -p "$cfg/gtklock"
+cp "$src/gtklock/layout.ui" "$cfg/gtklock/layout.ui"
 cp "$src/gtklock/config.ini" "$cfg/gtklock/config.ini"
-cp "$src/gtklock/style.$variant.css" "$cfg/gtklock/style.css"
-cp "$src/waybar/style.$variant.css" "$cfg/waybar/style.css"
-cp "$src/rofi/config.$variant.rasi" "$cfg/rofi/config.rasi"
-cp "$src/terminator/config.$variant" "$cfg/terminator/config"
-sed -i "s|^set \$theme .*|set \$theme \$HOME/.config/sway/themes/chernila-$variant|" "$cfg/sway/config"
+printf 'layout=%s\n' "$cfg/gtklock/layout.ui" >> "$cfg/gtklock/config.ini"
+cp "$src/gtklock/style.ink.css" "$cfg/gtklock/style.css"
+cp "$src/waybar/style.ink.css" "$cfg/waybar/style.css"
+cp "$src/rofi/config.ink.rasi" "$cfg/rofi/config.rasi"
+cp "$src/terminator/config.ink" "$cfg/terminator/config"
+sed -i "s|^set \$theme .*|set \$theme \$HOME/.config/sway/themes/chernila-ink|" "$cfg/sway/config"
 
 keep flameshot grep -qsE '^uiColor=#(da702c|bc5215)' "$cfg/flameshot/flameshot.ini"
-"$src/flameshot/apply.sh" "$variant"
+"$src/flameshot/apply.sh"
 
 keep zathura grep -qs chernila "$cfg/zathura/zathurarc"
 mkdir -p "$cfg/zathura"
@@ -86,7 +87,7 @@ keep btop test -e "$cfg/btop/themes/chernila.theme"
 "$src/btop/apply.sh"
 
 # GTK-тема в наших цветах вместо бирюзовой Matcha; GTK4 читает её через ~/.config/gtk-4.0/gtk.css
-if [ "$variant" = ink ] && [ -d /usr/share/themes/Matcha-dark-sea ]; then
+if [ -d /usr/share/themes/Matcha-dark-sea ]; then
     if [ ! -e "$bak/.seen/gtk-4.0" ] && [ -f "$cfg/gtk-4.0/gtk.css" ] && ! grep -qs chernila "$cfg/gtk-4.0/gtk.css"; then
         mkdir -p "$bak/gtk-4.0"
         cp -a "$cfg/gtk-4.0/gtk.css" "$bak/gtk-4.0/"
@@ -99,7 +100,7 @@ if [ "$variant" = ink ] && [ -d /usr/share/themes/Matcha-dark-sea ]; then
 fi
 
 # настройки доски лежат в dconf, а не в файлах
-if [ -z "${NO_RELOAD:-}" ] && command -v rnote >/dev/null; then "$src/rnote/apply.sh" "$variant"; fi
+if [ -z "${NO_RELOAD:-}" ] && command -v rnote >/dev/null; then "$src/rnote/apply.sh"; fi
 
 [ -n "${NO_RELOAD:-}" ] || { swaymsg reload; systemctl --user restart waybar; systemctl --user try-restart mako; }
-echo "Готово: chernila-$variant. Копия старых настроек: $bak"
+echo "Готово: chernila. Копия старых настроек: $bak"

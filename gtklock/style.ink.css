@@ -1,10 +1,10 @@
 /* chernila-ink: экран блокировки */
 * { font-family: "JetBrainsMono NF", monospace; border-radius: 0; box-shadow: none; text-shadow: none; }
-window { background-image: none; background-color: #1c1b1a; color: #cecdc3; }
+window { background-image: none; background-color: #1c1b1a; }
 label { color: #cecdc3; }
-#clock-label { font-size: 72pt; color: #cecdc3; }
-#date-label { font-size: 16pt; color: #878580; }
-entry { background: #282726; color: #cecdc3; caret-color: #da702c; border: 2px solid #282726; padding: 8px 12px; }
-entry:focus { border-color: #da702c; }
-button { background: #282726; color: #cecdc3; border: none; padding: 8px 16px; }
-button:hover, button:focus { background: #da702c; color: #1c1b1a; }
+entry { border: none; background-image: none; caret-color: #da702c; color: #cecdc3; }
+#error-label { color: #d14d41; font-size: 11pt; } #warning-label { color: #da702c; font-size: 11pt; }
+#clock-label { font-size: 130pt; font-weight: 200; color: #fffcf0; }
+#date-label { font-size: 14pt; color: #878580; }
+entry { background: transparent; border-bottom: 2px solid #403e3c; padding: 8px; font-size: 22px; min-height: 30px; }
+entry:focus { border-bottom-color: #da702c; }

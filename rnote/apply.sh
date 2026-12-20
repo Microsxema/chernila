@@ -1,11 +1,7 @@
 #!/bin/sh
-# цвета доски Rnote; apply.sh ink|paper
+# цвета доски Rnote (тёмные)
 s=com.github.flxzt.rnote
-if [ "$1" = paper ]; then
-    scheme=force-light; pen='(0.063, 0.059, 0.059, 1.0)'; bg='"r":1.0,"g":0.988,"b":0.941'; dot='"r":0.808,"g":0.804,"b":0.765'; hi='(0.737, 0.322, 0.082, 1.0)'
-else
-    scheme=force-dark; pen='(0.808, 0.804, 0.765, 1.0)'; bg='"r":0.110,"g":0.106,"b":0.102'; dot='"r":0.204,"g":0.200,"b":0.192'; hi='(0.855, 0.439, 0.173, 1.0)'
-fi
+scheme=force-dark; pen='(0.808, 0.804, 0.765, 1.0)'; bg='"r":0.110,"g":0.106,"b":0.102'; dot='"r":0.204,"g":0.200,"b":0.192'; hi='(0.855, 0.439, 0.173, 1.0)'
 mkdir -p "$HOME/Notes"
 gsettings set $s color-scheme "$scheme"
 gsettings set $s active-stroke-color "$pen"
