@@ -6,6 +6,9 @@ python3 -c 'import ast, glob; [ast.parse(open(f, encoding="utf-8").read(), f) fo
 for f in *.sh */*.sh; do sh -n "$f"; done
 PYTHONDONTWRITEBYTECODE=1 python3 -W ignore tests/test_logic.py
 python3 tests/test_lock.py
+PYTHONDONTWRITEBYTECODE=1 python3 -W ignore tests/test_desk.py
+PYTHONDONTWRITEBYTECODE=1 python3 -W ignore tests/test_system.py
 tests/test_install.sh
 tests/test_ui.sh
+tests/test_ui_desk.sh
 echo "всё прошло"

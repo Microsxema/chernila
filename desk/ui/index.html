@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src desk:; style-src desk: 'unsafe-inline'; img-src desk:">
+<title>Рабочий стол</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside>
+  <button id="clock" data-act="calendar" title="календарь"><span id="time"></span><span id="date"></span></button>
+  <h4>пространства</h4>
+  <nav id="spaces"></nav>
+  <button class="link" data-act="new-space">+ пространство</button>
+  <nav class="common">
+    <h4>общее</h4>
+    <button data-page="wish">★ вишлист</button>
+    <button data-act="search">⌕ поиск <kbd>Ctrl K</kbd></button>
+    <button data-page="system">▤ система</button>
+    <button data-page="settings">⚙ настройки</button>
+    <button data-act="quiet">◌ тихий режим</button>
+    <button data-act="stream" id="stream" title="скрывает адреса, суммы и тексты на экране">◉ режим стримера</button>
+  </nav>
+</aside>
+<main>
+  <header>
+    <h1 id="title"></h1>
+    <div id="urgent"></div>
+    <button id="bell" data-act="tray" title="уведомления">уведомления</button>
+    <button id="lower" data-act="lower" hidden>✕ опустить · Esc</button>
+    <button class="main" data-act="push" id="push">⇡ commit &amp; push</button>
+  </header>
+  <nav id="tabs"></nav>
+  <form id="quick" autocomplete="off"><input placeholder="Новая запись: задача со сроком  ·  !заметка  ·  *вишлист и цена"></form>
+  <section id="page"></section>
+</main>
+<div id="quiet" hidden><div id="quiet-time"></div><div id="quiet-date"></div><div id="quiet-urgent"></div><p>щелчок — вернуть стол</p></div>
+<div id="modal" hidden></div>
+<div id="toast" hidden></div>
+<script src="app.js"></script>
+<script src="pages.js"></script>
+</body>
+</html>

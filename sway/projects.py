@@ -58,7 +58,8 @@ def in_terminal(folder, program=None, *args):
 
 def load():
     try:
-        return [{"name": str(p["name"]), "path": str(p["path"]), "tags": [str(t) for t in p.get("tags", [])]}
+        return [{"name": str(p["name"]), "path": str(p["path"]), "tags": [str(t) for t in p.get("tags", [])],
+                 **({"space": str(p["space"])} if p.get("space") else {})}
                 for p in json.loads(STORE.read_text(encoding="utf-8"))]
     except FileNotFoundError:
         return []

@@ -58,6 +58,8 @@ TOGGLES = [
      ["makoctl", "mode", "-a", "do-not-disturb"], ["makoctl", "mode", "-r", "do-not-disturb"]),
     ("Тёплый свет", lambda: bool(output("pgrep", "-x", "wlsunset")),
      ["/usr/share/sway/scripts/sunset.sh", "toggle"], ["/usr/share/sway/scripts/sunset.sh", "toggle"]),
+    ("Авто-яркость", lambda: output("systemctl", "--user", "is-active", "wluma") == "active",
+     ["systemctl", "--user", "enable", "--now", "wluma"], ["systemctl", "--user", "disable", "--now", "wluma"]),
     ("Не засыпать", no_sleep_on, ["inhibit-idle", "interactive"], ["inhibit-idle", "off"]),
     ("Микрофон", lambda: (v := output("wpctl", "get-volume", SOURCE)) != "" and "MUTED" not in v,
      ["wpctl", "set-mute", SOURCE, "0"], ["wpctl", "set-mute", SOURCE, "1"]),

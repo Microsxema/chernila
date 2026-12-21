@@ -18,7 +18,7 @@
     "custom/power": { "format": "\uf011", "tooltip": false,
         "on-click": "swaymsg exec '~/.config/sway/chernila/power.sh \"$wall\"'" },
     "group/info": { "orientation": "horizontal", "modules": ["custom/weather", "sway/language"] },
-    "group/screen": { "orientation": "horizontal", "modules": ["custom/idle_inhibitor", "custom/sunset", "backlight"] },
+    "group/screen": { "orientation": "horizontal", "modules": ["custom/idle_inhibitor", "custom/sunset", "custom/autobright", "backlight"] },
     "group/sound": { "orientation": "horizontal", "modules": ["pulseaudio", "pulseaudio#mic"] },
     "group/system": { "orientation": "horizontal", "modules": ["temperature", "cpu", "memory", "battery"] },
     "pulseaudio#mic": { "format": "{format_source}", "format-source": "\uf130", "format-source-muted": "\uf131",
@@ -45,6 +45,13 @@
         "exec": "/usr/share/sway/scripts/sunset.sh | jq -c '.class = .alt'",
         "exec-if": "/usr/share/sway/scripts/sunset.sh check",
         "on-click": "/usr/share/sway/scripts/sunset.sh toggle"
+    },
+    "custom/autobright": {
+        "interval": 30, "return-type": "json", "signal": 9, "tooltip": true,
+        "format": "{icon}", "format-icons": { "on": "\udb80\udce1", "off": "\udb80\udce1" },
+        "exec": "$HOME/.config/sway/chernila/autobright.sh",
+        "exec-if": "command -v wluma",
+        "on-click": "$HOME/.config/sway/chernila/autobright.sh toggle"
     },
     "backlight": {
         "format": "{percent}% {icon}", "format-icons": ["\udb80\udcde", "\udb80\udcdf", "\udb80\udce0"],

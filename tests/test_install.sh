@@ -19,7 +19,16 @@ run install.sh  # повторная установка не портит коп
 for f in desk drawer work workdata agenda projects stickers tunnels servers tasks panel; do
     [ -f "$tmp/home/.config/sway/chernila/$f.py" ] || { echo "не установлен $f.py"; exit 1; }
 done
+for f in app.py store.py system.py ui/index.html ui/app.js ui/pages.js ui/style.css; do
+    [ -f "$tmp/home/.config/sway/chernila/desk-app/$f" ] || { echo "не установлен desk-app/$f"; exit 1; }
+done
+conf=$tmp/home/.config/sway/config.d/99-zz-chernila.conf
+grep -q 'desk-app/app.py' "$conf" && ! grep -q 'chernila/stickers.py' "$conf" || { echo "не тот стол в конфиге"; exit 1; }
+if HOME=$tmp/home sway -C -c "$tmp/home/.config/sway/config" 2>&1 | grep -i 'overwriting.*chernila'; then echo "занятая клавиша"; exit 1; fi
 if HOME=$tmp/home sway -C -c "$tmp/home/.config/sway/config" 2>&1 | grep -i 'error'; then echo "ошибка в конфиге sway"; exit 1; fi
+run install.sh --widgets
+grep -q 'chernila/stickers.py' "$conf" && ! grep -q 'desk-app' "$conf" || { echo "--widgets не вернул карточки"; exit 1; }
+run install.sh
 run restore.sh
 diff -r "$tmp/before" "$tmp/home/.config" || { echo "откат вернул не всё"; exit 1; }
 echo "установка и откат: ok"

@@ -59,7 +59,8 @@ def from_config():
 
 def load():
     try:
-        return [{"name": str(s["name"]), "note": str(s["note"]), "server": str(s["server"])}
+        return [{"name": str(s["name"]), "note": str(s["note"]), "server": str(s["server"]),
+                 **({"hidden": True} if s.get("hidden") else {})}
                 for s in json.loads(STORE.read_text(encoding="utf-8")) if re.fullmatch(SERVER, str(s["server"]))]
     except FileNotFoundError:
         return []
