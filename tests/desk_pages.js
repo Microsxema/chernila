@@ -57,6 +57,43 @@
     await until('зона везёт карточку', () => card() && card().offsetLeft === before[0] + 40 && card().offsetTop === before[1] + 30
       && api.data.canvas[id][0] === before[0] + 40);
 
+    // нахлёст запрещён: карточку нельзя перетащить на другую
+    {
+      const cs = [...document.querySelectorAll('.card')].filter(c => c.offsetWidth);
+      const [a, b] = cs;
+      const hit = (p, q) => p.offsetLeft < q.offsetLeft + q.offsetWidth && q.offsetLeft < p.offsetLeft + p.offsetWidth
+        && p.offsetTop < q.offsetTop + q.offsetHeight && q.offsetTop < p.offsetTop + p.offsetHeight;
+      const wasHit = cs.some((p, i) => cs.slice(i + 1).some(q => hit(p, q)));
+      if (!wasHit && a && b) {
+        const ha = a.querySelector('.head').getBoundingClientRect(), tb = b.getBoundingClientRect();
+        const ev = (type, x, y) => (type === 'pointerdown' ? a.querySelector('.head') : window).dispatchEvent(
+          new PointerEvent(type, {button: 0, clientX: x, clientY: y, bubbles: true}));
+        ev('pointerdown', ha.x + 20, ha.y + 5);
+        ev('pointermove', tb.x + tb.width / 2, tb.y + tb.height / 2);
+        ev('pointerup', tb.x + tb.width / 2, tb.y + tb.height / 2);
+        await new Promise(r => setTimeout(r, 300));
+        if (cs.some((p, i) => cs.slice(i + 1).some(q => hit(p, q)))) throw new Error('карточки налезли друг на друга при перетаскивании');
+      }
+    }
+
+    // резкий рывок углом далеко за соседа: карточка доходит до него и останавливается на зазоре
+    {
+      await api.call('place', {space: space(), card: 'tasks', box: [16, 16, 400, 250]});
+      await api.call('place', {space: space(), card: 'wish', box: [760, 16, 300, 200]});
+      await api.load();
+      const tasks = $('[data-card="tasks"]'), wish = $('[data-card="wish"]');
+      if (!tasks || !wish) throw new Error('нет карточек для проверки упора');
+      const g = tasks.querySelector('.grip').getBoundingClientRect();
+      const ev = (type, x, y) => (type === 'pointerdown' ? tasks.querySelector('.grip') : window).dispatchEvent(
+        new PointerEvent(type, {button: 0, clientX: x, clientY: y, bubbles: true}));
+      ev('pointerdown', g.x + 5, g.y + 5);
+      ev('pointermove', g.x + 900, g.y + 5);
+      ev('pointerup', g.x + 900, g.y + 5);
+      await new Promise(r => setTimeout(r, 300));
+      const left = wish.offsetLeft - (tasks.offsetLeft + tasks.offsetWidth);
+      if (left < 12 || left > 18) throw new Error('карточка не дошла до соседа вплотную к зазору: ' + left);
+    }
+
     tab('Проекты');
     await until('проекты', () => $('#f-path'));
     type('#f-path', '~/work');
@@ -112,7 +149,7 @@
         window.desk.show('overview');
         await until('зона ниже карточки', () => {
           const t = window.desk.data.canvas.tasks, z = window.desk.data.zones[0];
-          return z.box[1] - 30 >= t[1] + t[3];
+          return z.box[1] >= t[1] + t[3] + 14;
         });
         await window.desk.call('place', {space: sp, card: 'tasks', box: wide});
         await window.desk.load();
@@ -145,14 +182,19 @@
     press('мне должны');
     await until('долг мне', () => $('#page').textContent.includes('30 $'));
     const ivan = (await api.call('debts')).find(d => d.who === 'Иван');
+    press('вернули часть');
+    await until('панель возврата', () => $('#f-pay' + ivan.id));
     type('#f-pay' + ivan.id, '2000');
     press('внести возврат');
     await until('возврат учтён', () => flat().includes('3 000 ₽') && flat().includes('из 5 000 ₽'));
-    type('#f-more' + ivan.id, '1000');
     press('занял ещё');
+    await until('панель «занял ещё»', () => $('#f-more' + ivan.id));
+    type('#f-more' + ivan.id, '1000');
+    press('записать');
     await until('занял ещё', () => flat().includes('из 6 000 ₽') && flat().includes('4 000 ₽'));
     press('изменить');
     await until('форма правки', () => $('#f-ew' + ivan.id));
+    await shot('30a-debt-edit');
     type('#f-ew' + ivan.id, 'Иван П');
     press('сохранить');
     await until('правка', () => flat().includes('Иван П') && !$('#f-ew' + ivan.id));
@@ -161,6 +203,12 @@
     document.querySelector('#stream').click();
     await until('режим стримера', () => document.body.classList.contains('stream') && getComputedStyle($('#page')).filter.includes('blur'));
     await shot('31-stream');
+    window.desk.show('overview');
+    await until('на холсте размыты названия карточек и зон', () => {
+      const title = document.querySelector('.card > .head > span'), zone = document.querySelector('.zone .head input');
+      return title && getComputedStyle(title).filter.includes('blur') && (!zone || getComputedStyle(zone).filter.includes('blur'));
+    });
+    await shot('31b-stream-canvas');
     document.querySelector('#stream').click();
     await until('стример выключен', () => !document.body.classList.contains('stream'));
 
@@ -198,6 +246,16 @@
     document.querySelectorAll('.swatch')[3].click();
     await until('цвет выбран', () => document.querySelectorAll('.swatch')[3].classList.contains('on'));
     await shot('22-spaces');
+    press('Значки в панели', '#tabs');
+    await until('значки в панели', () => [...document.querySelectorAll('h4')].some(x => x.textContent === 'значки в панели'));
+    const [appId, appIcon] = [...document.querySelectorAll('input')].filter(i => i.placeholder.startsWith('код приложения') || i.placeholder === 'файл или имя иконки');
+    appId.value = 'DemoApp';
+    appIcon.value = 'demo-icon';
+    press('добавить');
+    await until('замена записана', () => $('[data-icon="DemoApp"]')?.textContent.includes('не запущено') && $('[data-icon="DemoApp"]').textContent.includes('своя иконка'));
+    await shot('32-bar-icons');
+    press('сбросить', '[data-icon="DemoApp"]');
+    await until('замена снята', () => !$('[data-icon="DemoApp"]'));
     press('Поведение', '#tabs');
     await until('поведение', () => $('.look input[type=checkbox]'));
     press('115%');
@@ -207,6 +265,9 @@
     await until('масштаб назад', () => button('100%').classList.contains('main'));
     press('★ вишлист', 'aside');
     await until('у общих разделов нет вкладок', () => $('#tabs').hidden);
+    await api.call('add_wish', {title: 'Игра', price: '59.99', currency: '$'});
+    await api.load();
+    await until('вишлист: итог в долларах', () => $('.wish .sum')?.textContent.includes('59,99 $') && flat().includes('59,99 $'));
     window.desk.search();
     await until('разделы в поиске', () => document.querySelectorAll('#found .hit').length > 5 && $('#modal').hidden);
     await until('теги в поиске', () => $('#found .chip'));
@@ -218,11 +279,36 @@
     await until('вкладки пространства', () => !$('#tabs').hidden);
     press('Обзор', '#tabs');
     await until('холст', () => $('#canvas .card'));
+    {
+      // карточка лежит в зоне далеко от её угла: после выравнивания она должна оказаться у угла
+      const zb = api.data.zones.find(zn => !zn.folded).box;
+      await api.call('place', {space: space(), card: id, box: [zb[0] + 150, zb[1] + 90, 200, 150]});
+      await api.load();
+    }
     press('⊞ выровнять');
     const rects = () => [...document.querySelectorAll('#canvas > .card')].map(n => [n.offsetLeft, n.offsetTop, n.offsetWidth, n.offsetHeight]);
     const clash = list => list.some((a, i) => list.some((b, j) => i < j && a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]));
     await until('выровнено без наложений и без прокрутки вбок', () => Object.keys(api.data.canvas).length && $('#canvas .card')
       && !clash(rects()) && $('#canvas').scrollWidth <= $('#canvas').clientWidth);
+    {
+      // карточки зоны собраны у её левого верхнего угла, зона не шире содержимого
+      const zn = api.data.zones.find(z => !z.folded);
+      const inner = Object.values(api.data.canvas).filter(b => Array.isArray(b) && b[0] >= zn.box[0] && b[0] < zn.box[0] + zn.box[2] && b[1] >= zn.box[1] && b[1] < zn.box[1] + zn.box[3]);
+      if (!inner.length) throw new Error('в зоне нет карточки после выравнивания');
+      if (inner.length && (Math.min(...inner.map(b => b[0])) - zn.box[0] !== 12 || Math.min(...inner.map(b => b[1])) - zn.box[1] !== 44))
+        throw new Error('карточки зоны не у левого верхнего угла: ' + JSON.stringify([zn.box, inner]));
+      if (inner.length && zn.box[0] + zn.box[2] < Math.max(...inner.map(b => b[0] + b[2]))) throw new Error('карточка выступает из зоны');
+    }
+    {
+      // зона стоит вплотную к соседям: от ближайшего блока выше или левее ровно зазор, не больше
+      const zn = api.data.zones.find(z => !z.folded);
+      const others = [...document.querySelectorAll('#canvas > .card')].map(n => [n.offsetLeft, n.offsetTop, n.offsetWidth, n.offsetHeight])
+        .filter(r => r[0] < zn.box[0] + zn.box[2] && r[0] + r[2] > zn.box[0] && r[1] + r[3] <= zn.box[1]);
+      if (others.length) {
+        const gap = zn.box[1] - Math.max(...others.map(r => r[1] + r[3]));
+        if (gap > 16) throw new Error('между зоной и карточкой над ней пустота: ' + gap);
+      }
+    }
     const label = $('.zone:not(.folded) .head input');
     label.scrollIntoView({block: 'center'});
     const spot = label.getBoundingClientRect();

@@ -283,6 +283,27 @@ function openByTitle(title) {
 }
 
 // --- перетаскивание мышью
+const GAP = 14;   // между карточками всегда остаётся зазор
+// две рамки [x, y, w, h] слишком близко или налезают
+const near = (a, b) => a[0] < b[0] + b[2] + GAP && b[0] < a[0] + a[2] + GAP && a[1] < b[1] + b[3] + GAP && b[1] < a[1] + a[3] + GAP;
+// рамки остальных карточек холста (зоны не считаются); соседи при перетаскивании не двигаются, поэтому берём один раз
+const othersOf = (area, node) => [...area.querySelectorAll(':scope > .card')].filter(o => o !== node)
+  .map(o => [o.offsetLeft, o.offsetTop, o.offsetWidth, o.offsetHeight]);
+// ближайшая допустимая точка по пути from → to (бисекция): карточка доходит до соседа, а не залипает раньше
+function approach(ok, from, to) {
+  if (ok(to)) return to;
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 9; i++) {
+    const mid = (lo + hi) / 2;
+    if (ok(from.map((v, k) => v + (to[k] - v) * mid))) lo = mid; else hi = mid;
+  }
+  return from.map((v, k) => Math.round(v + (to[k] - v) * lo));
+}
+// куда реально можно сдвинуться: сразу к цели, либо вдоль одной из осей — что дальше
+function slide(ok, cur, target) {
+  const far = p => Math.hypot(p[0] - cur[0], p[1] - cur[1]);
+  return [target, [target[0], cur[1]], [cur[0], target[1]]].map(t => approach(ok, cur, t)).sort((p, q) => far(q) - far(p))[0];
+}
 function drag(handle, event, move, end) {
   if (event.button !== 0 || event.target.closest('button')) return;
   const start = {x: event.clientX, y: event.clientY};
@@ -493,7 +514,6 @@ function cards() {
 function settle(list) {
   for (const c of list) if (Array.isArray(data.canvas[c.id])) c.box = data.canvas[c.id].slice(0, 4);
   const width = Math.max(720, $('#page').clientWidth || 1540);
-  const hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
   const inZone = box => data.zones.some(z => !z.folded && inZoneBox(z, box));
   const free = list.filter(c => data.canvas[c.id] !== null && !inZone(c.box)).sort((a, b) => b.box[2] * b.box[3] - a.box[2] * a.box[3]);
   const kept = [];
@@ -502,11 +522,11 @@ function settle(list) {
     w = Math.min(w, width - 32);
     x = Math.max(0, Math.min(x, width - 16 - w));
     let box = [x, y, w, tall];
-    if (kept.some(k => hit(box, k))) {
+    if (kept.some(k => near(box, k))) {
       let found = null;
       for (let top = 16; !found && top < 6000; top += 16) {
         for (let left = 16; left + w <= width - 16; left += 16) {
-          if (!kept.some(k => hit([left, top, w, tall], k))) { found = [left, top, w, tall]; break; }
+          if (!kept.some(k => near([left, top, w, tall], k))) { found = [left, top, w, tall]; break; }
         }
       }
       box = found || box;
@@ -527,10 +547,10 @@ function settle(list) {
     const members = list.filter(c => Array.isArray(data.canvas[c.id]) && inZoneBox(z, c.box));
     let shift = 0;
     for (let n = 0; n < 30; n++) {
-      const rect = [zx, zy + shift - 30, zw, zh + 30];
-      const blockers = [...kept.filter(k => !members.some(m => m.box === k)), ...zoneRects].filter(k => hit(rect, k));
+      const rect = [zx, zy + shift, zw, zh];
+      const blockers = [...kept.filter(k => !members.some(m => m.box === k)), ...zoneRects].filter(k => near(rect, k));
       if (!blockers.length) break;
-      shift = Math.max(...blockers.map(k => k[1] + k[3])) + 16 - zy + 30;
+      shift = Math.max(...blockers.map(k => k[1] + k[3])) + GAP - zy;
     }
     if (shift) {
       z.box = [zx, zy + shift, zw, zh];
@@ -541,7 +561,7 @@ function settle(list) {
         call('place', {space: data.space, card: m.id, box: m.box}).catch(() => {});
       }
     }
-    zoneRects.push([zx, z.box[1] - 30, zw, zh + 30]);
+    zoneRects.push([zx, z.box[1], zw, zh]);
   }
 }
 const inZoneBox = (z, box) => box[0] + box[2] / 2 > z.box[0] && box[0] + box[2] / 2 < z.box[0] + z.box[2]
@@ -549,17 +569,16 @@ const inZoneBox = (z, box) => box[0] + box[2] / 2 > z.box[0] && box[0] + box[2] 
 // новые и нерасставленные карточки не ложатся поверх тех, что человек уже поставил сам
 function spread(list) {
   const width = Math.max(720, $('#page').clientWidth || 1540);
-  const hit = (a, b) => a[0] < b[0] + b[2] + 8 && b[0] < a[0] + a[2] + 8 && a[1] < b[1] + b[3] + 8 && b[1] < a[1] + a[3] + 8;
   const taken = list.map(c => data.canvas[c.id]).filter(Array.isArray);
   for (const c of list) {
     const saved = data.canvas[c.id];
     if (Array.isArray(saved) || saved === null) continue;
     const [x, y, w, tall] = c.box;
-    if (taken.some(t => hit(c.box, t))) {
+    if (taken.some(t => near(c.box, t))) {
       let found = null;
       for (let top = 16; !found && top < 4000; top += 16) {
         for (let left = 16; left + w <= width - 16; left += 16) {
-          if (!taken.some(t => hit([left, top, w, tall], t))) { found = [left, top]; break; }
+          if (!taken.some(t => near([left, top, w, tall], t))) { found = [left, top]; break; }
         }
       }
       if (found) c.box = [found[0], found[1], w, tall];
@@ -591,8 +610,8 @@ async function addSticker(image) {
 function wishSmall() {
   const wanted = data.wishes.filter(w => w.state === 'want');
   return h('div', null, wanted.slice(0, 8).map(w => h('div', null, w.title,
-    w.price ? h('span.muted', null, '  ' + money(w.price)) : null)),
-    wanted.length ? h('p', null, h('b', null, money(wanted.reduce((s, w) => s + w.price, 0))))
+    w.price ? h('span.muted', null, '  ' + money(w.price, w.currency)) : null)),
+    wanted.length ? h('p', null, h('b', null, moneyTotals(wanted)))
       : h('p.muted', null, 'пусто'));
 }
 function canvas() {
@@ -624,18 +643,23 @@ function canvas() {
     };
     node.addEventListener('pointerdown', () => { node.style.zIndex = ++z; });
     head.onpointerdown = event => {
-      const left = node.offsetLeft, top = node.offsetTop;
+      const left = node.offsetLeft, top = node.offsetTop, others = othersOf(area, node);
       drag(head, event, (dx, dy) => {
-        node.style.left = Math.max(0, left + dx) + 'px';
-        node.style.top = Math.max(0, top + dy) + 'px';
+        // нахлёст на другую карточку запрещён: идём до соседа, дальше только вдоль свободной оси
+        const ok = ([x, y]) => !others.some(o => near([x, y, node.offsetWidth, node.offsetHeight], o));
+        const [fx, fy] = slide(ok, [node.offsetLeft, node.offsetTop], [Math.max(0, left + dx), Math.max(0, top + dy)]);
+        node.style.left = fx + 'px';
+        node.style.top = fy + 'px';
         markZone(area, node);
       }, moved => { markZone(area, null); if (moved) save(); });
     };
     grip.onpointerdown = event => {
-      const width = node.offsetWidth, tall = node.offsetHeight;
+      const width = node.offsetWidth, tall = node.offsetHeight, others = othersOf(area, node);
       drag(grip, event, (dx, dy) => {
-        node.style.width = Math.max(180, width + dx) + 'px';
-        node.style.height = Math.max(100, tall + dy) + 'px';
+        const ok = ([w2, h2]) => !others.some(o => near([node.offsetLeft, node.offsetTop, w2, h2], o));
+        const [fw, fh] = slide(ok, [node.offsetWidth, node.offsetHeight], [Math.max(180, width + dx), Math.max(100, tall + dy)]);
+        node.style.width = fw + 'px';
+        node.style.height = fh + 'px';
       }, moved => moved && save());
     };
     area.append(node);
@@ -680,14 +704,35 @@ async function arrange(area) {
   const list = cards().filter(c => !taken.has(c.id) && !hiddenIds.includes(c.id));
   const boxes = layout(list);
   for (const [id, box] of boxes) await call('place', {space, card: id, box});
-  let y = Math.max(0, ...[...boxes.values()].map(b => b[1] + b[3])) + 16;
+  // зоны встают в первое свободное место сверху слева, а не под всем, что есть на холсте
+  const canvasW = Math.max(720, $('#page').clientWidth || 1540);
+  const placed = [...boxes.values()];
   for (const {zone, members, tall} of groups) {
-    const [x0, y0, w, h0] = zone.box;
-    await call('update_zone', {space, zone: zone.id, box: [16, y, w, h0]});
-    for (const [id, [x, top, cw, ch]] of members) {
-      await call('place', {space, card: id, box: [16 + Math.max(8, x - x0), y + Math.max(48, top - y0), cw, ch]});
+    const [, , w, h0] = zone.box;
+    // карточки зоны собираются слева сверху рядами, а сама зона подгоняется под содержимое
+    const pad = 12, put = [];
+    let cx = pad, cy = 44, rowH = 0, usedW = 0;
+    for (const [id, [, , cw, ch]] of [...members].sort((p, q) => p[1][1] - q[1][1] || p[1][0] - q[1][0])) {
+      if (cx > pad && cx + cw > w - pad) { cx = pad; cy += rowH + GAP; rowH = 0; }
+      put.push([id, [cx, cy, cw, ch]]);
+      cx += cw + GAP;
+      rowH = Math.max(rowH, ch);
+      usedW = Math.max(usedW, cx - GAP + pad);
     }
-    y += tall + 16;
+    const width = put.length ? Math.max(260, usedW) : w;
+    const height = put.length ? Math.max(120, cy + rowH + pad) : Math.max(h0, tall);
+    // кандидаты — край холста и края уже стоящих блоков плюс зазор: зона встаёт вплотную, без «лишних» 16 px сетки
+    const lefts = [16, ...placed.map(r => r[0] + r[2] + GAP)].sort((a, b) => a - b);
+    const tops = [16, ...placed.map(r => r[1] + r[3] + GAP)].sort((a, b) => a - b);
+    let at = [16, (tops.at(-1) || 16)];
+    search: for (const top of tops) {
+      for (const left of lefts) {
+        if (left + width <= canvasW - 16 && !placed.some(r => near([left, top, width, height], r))) { at = [left, top]; break search; }
+      }
+    }
+    placed.push([at[0], at[1], width, height]);
+    await call('update_zone', {space, zone: zone.id, box: [at[0], at[1], width, height]});
+    for (const [id, [rx, ry, cw, ch]] of put) await call('place', {space, card: id, box: [at[0] + rx, at[1] + ry, cw, ch]});
   }
   await load();
   if ($('#canvas')) $('#canvas').scrollTop = 0;
@@ -880,18 +925,25 @@ async function insertImage(base64) {
 }
 
 // --- вишлист
-const money = n => n.toLocaleString('ru-RU') + ' ₽';
+const money = (n, cur = '₽') => n.toLocaleString('ru-RU') + ' ' + cur;
+const CUR = {'₽': '₽', 'р': '₽', 'руб': '₽', '$': '$', 'usd': '$', '€': '€', 'eur': '€'};
+// итог по валютам отдельно: «30 000 ₽ · 60 $»
+const moneyTotals = items => {
+  const by = {};
+  for (const w of items) by[w.currency || '₽'] = (by[w.currency || '₽'] || 0) + w.price;
+  return Object.entries(by).map(([cur, sum]) => money(Math.round(sum * 100) / 100, cur)).join(' · ') || money(0);
+};
 const KIND = {nintendo: 'Nintendo', game: 'Игры', thing: 'Вещи'};
 const STATE = {want: 'в планах', later: 'отложено', playing: 'в процессе', done: 'пройдено', bought: 'куплено'};
 function wishPage() {
   const shown = data.wishes.filter(w => wishFilter === 'all' ? w.state !== 'bought'
     : wishFilter === 'bought' ? w.state === 'bought' : w.kind === wishFilter && w.state !== 'bought');
-  const total = shown.filter(w => w.state === 'want').reduce((s, w) => s + w.price, 0);
+  const total = moneyTotals(shown.filter(w => w.state === 'want'));
   const filters = {all: 'Всё', ...KIND, bought: 'Куплено'};
   return h('div.wish', null,
     h('div.filters', null, Object.entries(filters).map(([key, name]) =>
       h('button' + (key === wishFilter ? '.on' : ''), {onclick: () => { wishFilter = key; renderPage(); }}, name)),
-      h('span.sum', null, `в планах на ${money(total)}`),
+      h('span.sum', null, `в планах на ${total}`),
       h('button', {onclick: () => addWish(null)}, '+ без картинки')),
     h('div.drop', null, 'перетащите сюда снимок игры или нажмите Ctrl+V'),
     covers(shown.filter(w => !onShelf(w))),
@@ -906,7 +958,7 @@ function covers(items) {
       h('img', {src: 'desk://data/wishlist/img/' + w.image}),
     ] : w.title.slice(0, 1).toUpperCase()),
     h('b', null, w.title),
-    w.price ? h('span.price', null, money(w.price)) : null,
+    w.price ? h('span.price', null, money(w.price, w.currency)) : null,
     h('span.muted', null, STATE[w.state] + (w.note ? ' · ' + w.note : '')))));
 }
 async function addWish(image, title, price) {
@@ -916,7 +968,9 @@ async function addWish(image, title, price) {
 }
 function editWish(wish) {
   const title = h('input', {value: wish.title === 'Без названия' ? '' : wish.title, placeholder: 'название'});
-  const price = h('input', {value: wish.price || '', placeholder: '0', inputMode: 'numeric'});
+  const price = h('input', {value: wish.price || '', placeholder: '0', inputMode: 'decimal'});
+  const cur = h('select', null, ['₽', '$', '€'].map(c => h('option', {value: c}, c)));
+  cur.value = wish.currency || '₽';
   const select = (map, value) => {
     const node = h('select', null, Object.entries(map).map(([v, n]) => h('option', {value: v}, n)));
     node.value = value;
@@ -925,7 +979,7 @@ function editWish(wish) {
   const kind = select(KIND, wish.kind), state = select(STATE, wish.state);
   const link = h('input', {value: wish.link, placeholder: 'https://…'});
   const note = h('input', {value: wish.note, placeholder: 'примечание: дата выхода, условия покупки…'});
-  modal(field('название', title), field('цена, ₽', price), field('раздел', kind), field('статус', state),
+  modal(field('название', title), field('цена', h('div.row', null, price, cur)), field('раздел', kind), field('статус', state),
     field('ссылка', link), field('заметка', note),
     h('div.row', null,
       h('button', {onclick: () => { closeModal(); act('delete_wish', {wish: wish.id}); }}, 'удалить'),
@@ -934,7 +988,7 @@ function editWish(wish) {
       h('button.main', {onclick: () => {
         closeModal();
         act('update_wish', {wish: wish.id, title: title.value || 'Без названия',
-          price: parseInt(price.value.replace(/\D/g, ''), 10) || 0, kind: kind.value, state: state.value,
+          price: parseFloat(price.value.replace(',', '.').replace(/[^\d.]/g, '')) || 0, currency: cur.value, kind: kind.value, state: state.value,
           link: link.value, note: note.value});
       }}, 'сохранить')));
   title.focus();
@@ -966,16 +1020,52 @@ function setStream(on, save = true) {
   if (save) call('set_setting', {key: 'stream', value: on}).catch(fail);
 }
 call('settings').then(found => { prefs = found; setStream(found.stream, false); }).catch(() => {});
-const SECTIONS = [['data', 'Данные и git'], ['spaces', 'Пространства'], ['behavior', 'Поведение'], ['keys', 'Клавиши']];
-let section = 'data', prefs = null, switches = null;
+const SECTIONS = [['data', 'Данные и git'], ['spaces', 'Пространства'], ['behavior', 'Поведение'], ['icons', 'Значки в панели'], ['keys', 'Клавиши']];
+let section = 'data', prefs = null, switches = null, barIcons = null;
 function settingsPage() {
   if (section === 'spaces') return spacesSettings();
   if (section === 'behavior') return behaviorSettings();
+  if (section === 'icons') return iconSettings();
   if (section === 'keys') {
     return h('div.scroll', null, h('div.block.narrow', null, h('h4', null, 'клавиши'),
       KEYS.map(([key, what]) => h('div.row', null, h('span.chip', null, key), h('span.muted', null, what)))));
   }
   return dataSettings();
+}
+// значки в панели: замена иконки у каждого приложения из трея; waybar перечитывает файл сам
+function iconSettings() {
+  const reload = () => call('tray_icons').then(found => { barIcons = found; if (page === 'settings' && section === 'icons') renderPage(); }).catch(fail);
+  if (!barIcons) { reload(); return h('p.muted', null, 'Чтение…'); }
+  const lib = h('datalist', {id: 'icon-library'}, barIcons.library.map(file => h('option', {value: file})));
+  const apply = async (id, value) => {
+    try { await call('tray_icon_set', {id, icon: value}); toast('Значок заменён'); reload(); }
+    catch (error) { fail(error); }
+  };
+  const line = item => {
+    const field = h('input', {value: item.icon, placeholder: 'файл .png/.svg или имя иконки из темы', spellcheck: false});
+    field.setAttribute('list', 'icon-library');
+    field.onkeydown = e => { if (e.key === 'Enter') apply(item.id, field.value); };
+    return h('div.line', {'data-icon': item.id},
+      h('div.row', null, h('b.grow', null, item.title), h('span.muted', null, item.id + (item.running ? '' : ' · не запущено'))),
+      h('span.muted', null, item.icon ? 'своя иконка' : `родная иконка${item.native ? ': ' + item.native : ''}`),
+      h('div.row', null, field, h('button.main', {onclick: () => apply(item.id, field.value)}, 'применить'),
+        item.icon ? h('button.soft', {onclick: () => call('tray_icon_reset', {id: item.id}).then(() => { toast('Родная иконка вернулась'); return reload(); }).catch(fail)}, 'сбросить') : null));
+  };
+  const newId = h('input', {placeholder: 'код приложения: Happ', spellcheck: false});
+  const newIcon = h('input', {placeholder: 'файл или имя иконки', spellcheck: false});
+  newIcon.setAttribute('list', 'icon-library');
+  const addOne = async () => {
+    await apply(newId.value.trim(), newIcon.value);
+    newId.value = newIcon.value = '';
+  };
+  newIcon.onkeydown = e => { if (e.key === 'Enter') addOne(); };
+  return h('div.scroll', null, h('div.block.narrow', null, h('h4', null, 'значки в панели'),
+    barIcons.included ? null : h('p.wait-state', null, '● waybar пока не читает файл замен: добавьте "include": ["' + barIcons.file + '"] в config.jsonc'),
+    h('p.muted', null, 'Здесь можно заменить иконку любого приложения из трея. Правки применяются сразу, файл: ' + barIcons.file),
+    lib, barIcons.items.map(line),
+    barIcons.items.length ? null : h('p.muted', null, 'В трее пока ничего нет.'),
+    h('h4', null, 'приложение, которого сейчас нет в трее'),
+    h('div.row', null, newId, newIcon, h('button.soft', {onclick: addOne}, 'добавить'))));
 }
 function spacesSettings() {
   if (!prefs) call('settings').then(found => { prefs = found; if (page === 'settings') renderPage(); }).catch(fail);
@@ -1232,9 +1322,10 @@ $('#quick').onsubmit = event => {
   if (text.startsWith('!')) done = act('add_note', inSpace({title: text.slice(1)}));
   else if (text.startsWith('*')) {
     let title = text.slice(1).trim().replace(/^хочу\s+/i, '');
-    const price = title.match(/\s(\d[\d ]*)\s*(₽|р|руб)?$/);
+    const price = title.match(/\s(\d[\d ]*(?:[.,]\d{1,2})?)\s*(₽|р|руб|\$|€|usd|eur)?$/i);
     if (price) title = title.slice(0, price.index);
-    done = act('add_wish', {title, price: price ? parseInt(price[1].replace(/ /g, ''), 10) : 0,
+    done = act('add_wish', {title, price: price ? parseFloat(price[1].replace(/ /g, '').replace(',', '.')) : 0,
+      currency: CUR[(price?.[2] || '').toLowerCase()] || '₽',
       kind: KIND[wishFilter] && page === 'wish' ? wishFilter : 'thing'});
   } else done = act('add_task', inSpace({text}));
   done.then(result => { if (result !== undefined) input.value = ''; });

@@ -1,0 +1,10 @@
+// chernila: замены значков в трее, файл переписывает «Рабочий стол» (Настройки → Значки в панели)
+{
+    "tray": {
+        "icons": {
+            "Happ": "$HOME/.config/sway/chernila/icons/happ.png",
+            "TelegramDesktop": "$HOME/.config/sway/chernila/icons/telegram.png",
+            "flameshot": "$HOME/.config/sway/chernila/icons/flameshot.png"
+        }
+    }
+}

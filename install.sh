@@ -64,6 +64,8 @@ for n in happ telegram flameshot; do
     rsvg-convert -w 64 -h 64 "$src/icons/$n.svg" -o "$cfg/sway/chernila/icons/$n.png"
 done
 sed "s|\$HOME/|$HOME/|g" "$src/waybar/config.jsonc" > "$cfg/waybar/config.jsonc"
+# замены значков трея — твои: существующий файл не трогаем
+[ -e "$cfg/waybar/chernila-tray.jsonc" ] || sed "s|\$HOME/|$HOME/|g" "$src/waybar/chernila-tray.jsonc" > "$cfg/waybar/chernila-tray.jsonc"
 cp -r "$src/themes/chernila-ink" "$cfg/sway/themes/"
 rm -rf "$cfg/sway/themes/chernila-paper"  # светлый вариант из прежних версий
 if [ "$desk" = app ]; then

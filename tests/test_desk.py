@@ -106,6 +106,18 @@ with tempfile.TemporaryDirectory() as tmp:
     wish = desk.add_wish("Остров маяков", "nintendo", 4599, PNG)
     desk.update_wish(wish["id"], state="playing", price=-5)
     assert desk.wishes()[0]["state"] == "playing" and desk.wishes()[0]["price"] == 0
+    assert desk.wishes()[0]["currency"] == "₽"
+    desk.update_wish(wish["id"], price="59,99".replace(",", "."), currency="$")
+    assert (desk.wishes()[0]["price"], desk.wishes()[0]["currency"]) == (59.99, "$")
+    desk.update_wish(wish["id"], price="60", currency="usd")
+    assert (desk.wishes()[0]["price"], desk.wishes()[0]["currency"]) == (60, "$")
+    for bad in ({"currency": "монеты"}, {"price": "много"}):
+        try:
+            desk.update_wish(wish["id"], **bad)
+            raise AssertionError("принято лишнее")
+        except store.Problem:
+            pass
+    desk.update_wish(wish["id"], price=4599, currency="₽")
 
     desk.place(space, "tasks", [10, -5, 700, 300])
     assert desk.canvas(space)["tasks"] == [10, 0, 700, 300]

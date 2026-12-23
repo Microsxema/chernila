@@ -8,6 +8,7 @@ import datetime
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -58,13 +59,13 @@ def spawn(command):
 
 class System:
     # читают долго и ничего не пишут — их можно выполнять без общей очереди
-    SLOW = {"servers", "server_check", "processes", "controls", "signals", "notifications"}
+    SLOW = {"servers", "server_check", "processes", "controls", "signals", "notifications", "tray_icons"}
     CALLS = SLOW | {"projects", "project_add", "project_remove", "project_space", "project_open",
                     "server_save", "server_remove", "server_hide", "server_unhide", "server_connect",
                     "tunnel_save", "tunnel_remove", "tunnel_toggle", "tunnel_terminal", "tunnel_parse",
                     "work", "client_add", "client_remove", "timer_start", "timer_stop", "hours_log",
                     "entry_remove", "invoice", "invoice_paid", "invoice_cancel", "invoice_open",
-                    "notification_remove", "notifications_clear", "end_process", "monitor", "ask", "control_toggle", "control_slide", "media", "launch"}
+                    "notification_remove", "notifications_clear", "tray_icon_set", "tray_icon_reset", "end_process", "monitor", "ask", "control_toggle", "control_slide", "media", "launch"}
 
     def __init__(self, root):
         self.root = pathlib.Path(root)
@@ -403,6 +404,96 @@ class System:
         for title, start in panel.launchers():
             if title == name:
                 start()
+
+    # --- значки в панели (трее waybar): замены иконок лежат в отдельном файле, который подключён к конфигу waybar
+
+    ICON_EXT = (".png", ".svg", ".xpm")
+
+    def _bar_dir(self):
+        return pathlib.Path.home() / ".config/waybar"
+
+    def _bar_file(self):
+        return self._bar_dir() / "chernila-tray.jsonc"
+
+    def _bar_read(self):
+        try:
+            text = "".join(line for line in self._bar_file().read_text(encoding="utf-8").splitlines(True) if not line.lstrip().startswith("//"))
+            found = json.loads(text)["tray"]["icons"]
+            return {str(k): str(v) for k, v in found.items()} if isinstance(found, dict) else {}
+        except (OSError, ValueError, KeyError, TypeError):
+            return {}
+
+    def _bar_write(self, icons):
+        path = self._bar_file()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        text = "// chernila: замены значков в трее, файл переписывает «Рабочий стол» (Настройки → Значки в панели)\n"
+        path.write_text(text + json.dumps({"tray": {"icons": icons}}, ensure_ascii=False, indent=4) + "\n", encoding="utf-8")
+        if self._bar_included():
+            subprocess.run(["pkill", "-SIGUSR2", "-x", "waybar"], capture_output=True)  # waybar перечитывает конфиг
+
+    def _bar_included(self):
+        try:
+            return "chernila-tray.jsonc" in (self._bar_dir() / "config.jsonc").read_text(encoding="utf-8")
+        except OSError:
+            return False
+
+    @staticmethod
+    def _bus(*args):
+        try:
+            return subprocess.run(["busctl", "--user", *args], capture_output=True, text=True, timeout=3).stdout
+        except (OSError, subprocess.SubprocessError):
+            return ""
+
+    def _bar_live(self):
+        """Что сейчас лежит в трее: [{id, title, icon}] (по данным StatusNotifier)."""
+        listed = self._bus("get-property", "org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher",
+                           "org.kde.StatusNotifierWatcher", "RegisteredStatusNotifierItems")
+        found = []
+        for entry in re.findall(r'"([^"]+)"', listed):
+            dest, _, rest = entry.partition("/")
+            path = "/" + rest if rest else "/StatusNotifierItem"
+            props = {}
+            for prop in ("Id", "Title", "IconName"):
+                match = re.search(r'"(.*)"', self._bus("get-property", dest, path, "org.kde.StatusNotifierItem", prop))
+                props[prop] = match.group(1) if match else ""
+            if props["Id"]:
+                found.append({"id": props["Id"], "title": props["Title"] or props["Id"], "native": props["IconName"]})
+        return found
+
+    def tray_icons(self):
+        own = self._bar_read()
+        live = self._bar_live()
+        seen = {item["id"] for item in live}
+        items = [{**item, "icon": own.get(item["id"], ""), "running": True} for item in live]
+        items += [{"id": key, "title": key, "native": "", "icon": value, "running": False} for key, value in own.items() if key not in seen]
+        folder = pathlib.Path.home() / ".config/sway/chernila/icons"
+        library = sorted(str(f) for f in folder.glob("*") if f.suffix in self.ICON_EXT) if folder.is_dir() else []
+        return {"items": items, "library": library, "included": self._bar_included(), "file": str(self._bar_file())}
+
+    def _icon_value(self, icon):
+        icon = icon.strip()
+        if not icon:
+            raise storage.Problem("Укажите файл с картинкой или имя иконки из темы")
+        if "/" in icon or icon.startswith("~"):
+            path = pathlib.Path(icon).expanduser()
+            if not path.is_file() or path.suffix.lower() not in self.ICON_EXT:
+                raise storage.Problem("Нужен существующий файл .png, .svg или .xpm")
+            return str(path)
+        if not re.fullmatch(r"[\w.\-]+", icon):
+            raise storage.Problem("Имя иконки: буквы, цифры, точка и дефис")
+        return icon
+
+    def tray_icon_set(self, id, icon):
+        if not re.fullmatch(r"[\w.\- ]+", id or ""):
+            raise storage.Problem("Неизвестное приложение")
+        icons = self._bar_read()
+        icons[id] = self._icon_value(icon)
+        self._bar_write(icons)
+
+    def tray_icon_reset(self, id):
+        icons = self._bar_read()
+        if icons.pop(id, None) is not None:
+            self._bar_write(icons)
 
     # --- трей уведомлений: журнал того, что показал mako (у него самого история короткая и без времени)
 

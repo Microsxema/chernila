@@ -66,6 +66,22 @@ def money(text, default="₽"):
     return value, CURRENCIES[found.group(2).lower()] if found.group(2) else default
 
 
+def _price(value):
+    """Цена желания: неотрицательное число, копейки и центы допустимы; целое хранится целым."""
+    try:
+        number = round(max(0.0, float(value or 0)), 2)
+    except (TypeError, ValueError):
+        raise Problem("Цена — число")
+    return int(number) if number == int(number) else number
+
+
+def _currency(value):
+    key = str(value or "₽").lower()
+    if key not in CURRENCIES:
+        raise Problem("Валюта: ₽, $ или €")
+    return CURRENCIES[key]
+
+
 def _id():
     return uuid.uuid4().hex[:10]
 
@@ -322,14 +338,15 @@ class Store:
     # --- вишлист, общий для всех пространств
 
     def wishes(self):
-        return self._read(self.root / "wishlist" / "items.json", [])
+        # у записей, сделанных до появления валюты, цена в рублях
+        return [{**w, "currency": w.get("currency") or "₽"} for w in self._read(self.root / "wishlist" / "items.json", [])]
 
     def _save_wishes(self, items):
         self._write(self.root / "wishlist" / "items.json", items)
 
-    def add_wish(self, title="", kind="thing", price=0, image=None):
+    def add_wish(self, title="", kind="thing", price=0, image=None, currency="₽"):
         item = {"id": _id(), "title": " ".join(title.split()) or "Без названия",
-                "kind": kind if kind in KINDS else "thing", "price": max(0, int(price)),
+                "kind": kind if kind in KINDS else "thing", "price": _price(price), "currency": _currency(currency),
                 "state": "want", "link": "", "note": "", "image": ""}
         if image:
             item["image"] = self._save_image(self.root / "wishlist" / "img", base64.b64decode(image))
@@ -349,7 +366,9 @@ class Store:
             if fields.get("state") in STATES:
                 item["state"] = fields["state"]
             if "price" in fields:
-                item["price"] = max(0, int(fields["price"] or 0))
+                item["price"] = _price(fields["price"])
+            if "currency" in fields:
+                item["currency"] = _currency(fields["currency"])
             if image:
                 item["image"] = self._save_image(self.root / "wishlist" / "img", base64.b64decode(image))
         self._save_wishes(items)

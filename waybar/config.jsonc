@@ -1,5 +1,6 @@
 // chernila: раскладка как у unixobserver/dots
 {
+    "include": ["$HOME/.config/waybar/chernila-tray.jsonc"],   // замены значков трея, правятся в «Рабочем столе»
     "layer": "top",
     "position": "top",
     "height": 34,
@@ -63,12 +64,7 @@
     "memory": { "interval": 10, "format": "{percentage}% \uf0c9" },
     "battery": { "interval": 30, "states": { "critical": 15 }, "format": "{capacity}% \uf240", "format-charging": "{capacity}% \uf0e7" },
     "tray": {
-        "icon-size": 16, "spacing": 10,
-        "icons": {
-            "Happ": "$HOME/.config/sway/chernila/icons/happ.png",
-            "TelegramDesktop": "$HOME/.config/sway/chernila/icons/telegram.png",
-            "flameshot": "$HOME/.config/sway/chernila/icons/flameshot.png"
-        }
+        "icon-size": 16, "spacing": 10
     },
     "clock": { "on-click": "kill -USR1 \"$(cat \"$XDG_RUNTIME_DIR/chernila-calendar.pid\")\"", "interval": 30, "format": "{:L%a %d %b  %H:%M}", "tooltip": false }
 }

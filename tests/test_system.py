@@ -139,3 +139,22 @@ note = next(n for n in desk.notes(space) if n["title"] == "Идеи: лодка"
 link = note["text"].split("](")[1].split(")")[0]
 assert (root / "spaces" / space / "notes" / link).is_file() and (notes / "Идеи/лодка.md").exists()
 print("desk system: ok")
+
+
+# значки в панели: замены в своём файле, файл ставится только после проверки
+s = system.System(root)
+assert s.tray_icons()["included"] is False and s._bar_read() == {}
+refused_cases = [lambda: s.tray_icon_set("Happ", ""), lambda: s.tray_icon_set("Happ", "/нет/такого.png"),
+                 lambda: s.tray_icon_set("Happ", "не имя!"), lambda: s.tray_icon_set("../x", "ok")]
+assert all(refused(case) for case in refused_cases)
+picture = home / "a.png"
+picture.write_bytes(b"x")
+s.tray_icon_set("Happ", str(picture))
+s.tray_icon_set("telegram", "telegram-panel")
+assert s._bar_read() == {"Happ": str(picture), "telegram": "telegram-panel"}
+written = (home / ".config/waybar/chernila-tray.jsonc").read_text()
+assert json.loads(written.split("\n", 1)[1])["tray"]["icons"]["Happ"] == str(picture)
+s.tray_icon_reset("Happ")
+s.tray_icon_reset("нет")
+assert s._bar_read() == {"telegram": "telegram-panel"}
+print("tray icons: ok")
