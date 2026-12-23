@@ -175,6 +175,7 @@
     type('#f-dwho', 'Иван');
     type('#f-damount', '5 000 ₽');
     type('#f-dnote', 'на ремонт');
+    type('#f-dtags', '#сайт');
     press('я должен');
     await until('долг записан', () => flat().includes('Иван') && flat().includes('5 000 ₽'));
     type('#f-dwho', 'Анна');
@@ -212,6 +213,31 @@
     document.querySelector('#stream').click();
     await until('стример выключен', () => !document.body.classList.contains('stream'));
 
+    // теги: один слой для задач, желаний, долгов и т. д.
+    {
+      tab('Долги');
+      await until('тег у долга виден чипом', () => [...document.querySelectorAll('.debt .chip.tag')].some(c => c.textContent === '#сайт'));
+      await api.call('add_task', {space: space(), text: 'сверстать #сайт'});
+      await api.call('add_wish', {title: 'Лампа', tags: '#сайт #временный'});
+      await api.load();
+      window.desk.openTag('сайт');
+      await until('всё с тегом #сайт из разных разделов', () => {
+        const heads = [...document.querySelectorAll('#found h4')].map(x => x.textContent);
+        return heads.some(x => x.startsWith('#сайт: найдено')) && ['задача', 'вишлист', 'долг'].every(k => heads.some(x => x.startsWith(k + ' ·')));
+      });
+      await shot('33-tag');
+      press('⚙ настройки', 'aside');
+      await until('настройки', () => $('.sync h4'));
+      press('Теги', '#tabs');
+      await until('список тегов', () => $('[data-tag="временный"]'));
+      $('[data-tag="временный"] input').value = 'постоянный';
+      press('переименовать', '[data-tag="временный"]');
+      await until('тег переименован везде', () => $('[data-tag="постоянный"]') && !$('[data-tag="временный"]'));
+      if (!api.data.wishes.some(w => w.title === 'Лампа' && w.tags.includes('постоянный') && !w.tags.includes('временный'))) throw new Error('желание не получило новый тег');
+      await shot('34-tags-settings');
+      press('Данные и git', '#tabs');
+      await until('снова данные и git', () => $('.sync h4'));
+    }
     press('▤ система', 'aside');
     await until('процессы', () => document.querySelectorAll('.proc').length > 2 && document.querySelector('input[type=checkbox]'));
     await shot('13-system');

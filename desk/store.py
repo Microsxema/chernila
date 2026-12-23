@@ -26,9 +26,8 @@ class Problem(Exception):
 
 
 def parse_task(text, now):
-    """«созвон завтра 15:00 #сайт» -> название, теги, срок."""
-    tags = [t.lower() for t in re.findall(r"(?<!\S)#([\w-]+)", text)]
-    text = re.sub(r"(?<!\S)#[\w-]+", "", text)
+    """«встреча завтра 15:00 #проект» -> название, теги, срок."""
+    text, tags = _split_tags(text)
     day = None
     word = re.search(r"(?<!\S)(сегодня|завтра|послезавтра)(?!\S)", text, re.I)
     if word:
@@ -64,6 +63,38 @@ def money(text, default="₽"):
     if value <= 0:
         raise Problem("Сумма должна быть больше нуля")
     return value, CURRENCIES[found.group(2).lower()] if found.group(2) else default
+
+
+def norm_tags(value):
+    """«#проект, клиент» или список -> ["проект", "клиент"]: без решётки, в нижнем регистре, без повторов."""
+    items = re.split(r"[\s,]+", value) if isinstance(value, str) else list(value or [])
+    found = []
+    for tag in items:
+        tag = str(tag).strip().lstrip("#").lower()
+        if re.fullmatch(r"[\w-]+", tag) and tag not in found:
+            found.append(tag)
+    return found[:12]
+
+
+def _split_tags(text):
+    """Текст без #тегов и сами теги."""
+    return " ".join(re.sub(r"(?<!\S)#[\w-]+", "", text).split()), norm_tags(re.findall(r"(?<!\S)#([\w-]+)", text))
+
+
+def tag_pair(old, new):
+    """Два тега для переименования: каждый — одно слово."""
+    old, new = norm_tags(old), norm_tags(new)
+    if len(old) != 1 or len(new) != 1:
+        raise Problem("Тег — одно слово: буквы, цифры, дефис")
+    return old[0], new[0]
+
+
+def swap_tag(items, old, new):
+    """Заменяет тег в поле tags у записей, где он есть; сливает с уже стоящим. Возвращает, сколько записей изменено."""
+    hit = [i for i in items if old in i.get("tags", [])]
+    for item in hit:
+        item["tags"] = list(dict.fromkeys(new if t == old else t for t in item["tags"]))
+    return len(hit)
 
 
 def _price(value):
@@ -241,6 +272,8 @@ class Store:
                     item["column"] = fields["column"]
                 if str(fields.get("title", "")).strip():
                     item["title"] = str(fields["title"]).strip()
+                if "tags" in fields:
+                    item["tags"] = norm_tags(fields["tags"])
                 if "due" in fields:
                     due = str(fields["due"])
                     if due:
@@ -339,15 +372,16 @@ class Store:
 
     def wishes(self):
         # у записей, сделанных до появления валюты, цена в рублях
-        return [{**w, "currency": w.get("currency") or "₽"} for w in self._read(self.root / "wishlist" / "items.json", [])]
+        return [{**w, "currency": w.get("currency") or "₽", "tags": w.get("tags", [])}
+                for w in self._read(self.root / "wishlist" / "items.json", [])]
 
     def _save_wishes(self, items):
         self._write(self.root / "wishlist" / "items.json", items)
 
-    def add_wish(self, title="", kind="thing", price=0, image=None, currency="₽"):
+    def add_wish(self, title="", kind="thing", price=0, image=None, currency="₽", tags=""):
         item = {"id": _id(), "title": " ".join(title.split()) or "Без названия",
                 "kind": kind if kind in KINDS else "thing", "price": _price(price), "currency": _currency(currency),
-                "state": "want", "link": "", "note": "", "image": ""}
+                "tags": norm_tags(tags), "state": "want", "link": "", "note": "", "image": ""}
         if image:
             item["image"] = self._save_image(self.root / "wishlist" / "img", base64.b64decode(image))
         self._save_wishes(self.wishes() + [item])
@@ -369,6 +403,8 @@ class Store:
                 item["price"] = _price(fields["price"])
             if "currency" in fields:
                 item["currency"] = _currency(fields["currency"])
+            if "tags" in fields:
+                item["tags"] = norm_tags(fields["tags"])
             if image:
                 item["image"] = self._save_image(self.root / "wishlist" / "img", base64.b64decode(image))
         self._save_wishes(items)
@@ -381,13 +417,14 @@ class Store:
     def debts(self):
         items = self._read(self.root / "debts.json", [])
         for item in items:
+            item.setdefault("tags", [])
             item["left"] = round(item["amount"] - sum(p["amount"] for p in item["paid"]), 2)
         return items
 
     def _save_debts(self, items):
         self._write(self.root / "debts.json", [{k: v for k, v in d.items() if k != "left"} for d in items])
 
-    def add_debt(self, who="", amount="", direction="out", note="", due=""):
+    def add_debt(self, who="", amount="", direction="out", note="", due="", tags=""):
         who = " ".join(str(who).split())
         if not who:
             raise Problem("Укажите, с кем долг")
@@ -396,7 +433,7 @@ class Store:
             raise Problem("Срок вернуть: дата вида 2027-01-31")
         item = {"id": _id(), "who": who, "amount": value, "currency": currency,
                 "direction": "in" if direction == "in" else "out", "note": str(note).strip(),
-                "date": datetime.date.today().isoformat(), "due": due or "", "paid": []}
+                "date": datetime.date.today().isoformat(), "due": due or "", "tags": norm_tags(tags), "paid": []}
         self._save_debts(self.debts() + [item])
         return item["id"]
 
@@ -422,7 +459,7 @@ class Store:
         item.setdefault("more", []).append({"date": datetime.date.today().isoformat(), "amount": value})
         self._save_debts(items)
 
-    def edit_debt(self, debt, who=None, amount=None, note=None, due=None):
+    def edit_debt(self, debt, who=None, amount=None, note=None, due=None, tags=None):
         items = self.debts()
         item = next((d for d in items if d["id"] == debt), None)
         if not item:
@@ -443,10 +480,54 @@ class Store:
             if due and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(due)):
                 raise Problem("Срок вернуть: дата вида 2027-01-31")
             item["due"] = due
+        if tags is not None:
+            item["tags"] = norm_tags(tags)
         self._save_debts(items)
 
     def delete_debt(self, debt):
         self._save_debts([d for d in self.debts() if d["id"] != debt])
+
+    # --- теги: общий слой для всех разделов
+
+    def tag_rename(self, old, new):
+        """Переименовывает тег везде, где он записан в данных стола; если новый уже есть — теги сливаются.
+        Возвращает, сколько объектов изменилось."""
+        old, new = tag_pair(old, new)
+        if old == new:
+            return 0
+        inline = re.compile(r"(?<!\S)#" + re.escape(old) + r"(?![\w-])", re.I)
+        changed = 0
+        for space in self.spaces():
+            sid = space["id"]
+            tasks = self.tasks(sid)
+            if n := swap_tag(tasks, old, new):
+                self._save_tasks(sid, tasks)
+                changed += n
+            zones = self.zones(sid)
+            if n := swap_tag(zones, old, new):
+                self._save_zones(sid, zones)
+                changed += n
+            stickers = self.stickers(sid)
+            hit = [t for t in stickers if inline.search(t["text"])]
+            for t in hit:
+                t["text"] = inline.sub("#" + new, t["text"])
+            if hit:
+                self._write(self._space_dir(sid) / "stickers.json", stickers)
+                changed += len(hit)
+            for path in (self._space_dir(sid) / "notes").glob("*.md"):
+                text = path.read_text(encoding="utf-8", errors="replace")
+                if inline.search(text):
+                    self._write(path, inline.sub("#" + new, text))
+                    changed += 1
+        wishes = self.wishes()
+        if n := swap_tag(wishes, old, new):
+            self._save_wishes(wishes)
+            changed += n
+        debts = self.debts()
+        if n := swap_tag(debts, old, new):
+            self._save_debts(debts)
+            changed += n
+        return changed
 
     # --- стикеры и зоны на холсте
 
@@ -476,7 +557,7 @@ class Store:
                     [s for s in self.stickers(space) if s["id"] != sticker])
 
     def zones(self, space):
-        return self._read(self._space_dir(space) / "zones.json", [])
+        return [dict(z, tags=z.get("tags", [])) for z in self._read(self._space_dir(space) / "zones.json", [])]
 
     def _save_zones(self, space, items):
         self._write(self._space_dir(space) / "zones.json", items)
@@ -484,14 +565,22 @@ class Store:
     def add_zone(self, space, title, box=None):
         items = self.zones(space)
         box = [max(0, int(v)) for v in box][:4] if box else [20, 20, 520, 360]
-        self._save_zones(space, items + [{"id": _id(), "title": " ".join(title.split()) or "зона", "box": box}])
+        name, tags = _split_tags(title)
+        self._save_zones(space, items + [{"id": _id(), "title": name or "зона", "tags": tags, "box": box}])
 
-    def update_zone(self, space, zone, title=None, box=None, folded=None, members=None):
+    def update_zone(self, space, zone, title=None, box=None, folded=None, members=None, tags=None):
         items = self.zones(space)
         for item in items:
             if item["id"] == zone:
                 if title is not None and title.strip():
-                    item["title"] = " ".join(title.split())
+                    # «сайт #ромашка» в названии зоны: слово остаётся названием, #тег уходит в теги
+                    # (в поле названия теги видны и правятся вместе с ним, поэтому набор тегов заменяется)
+                    name, found = _split_tags(title)
+                    if name:
+                        item["title"] = name
+                    item["tags"] = found
+                if tags is not None:
+                    item["tags"] = norm_tags(tags)
                 if box is not None:
                     item["box"] = [max(0, int(v)) for v in box][:4]
                 if folded is not None:

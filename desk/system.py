@@ -62,7 +62,7 @@ class System:
     SLOW = {"servers", "server_check", "processes", "controls", "signals", "notifications", "tray_icons"}
     CALLS = SLOW | {"projects", "project_add", "project_remove", "project_space", "project_open",
                     "server_save", "server_remove", "server_hide", "server_unhide", "server_connect",
-                    "tunnel_save", "tunnel_remove", "tunnel_toggle", "tunnel_terminal", "tunnel_parse",
+                    "tunnel_save", "tunnel_remove", "tunnel_toggle", "tunnel_terminal", "tunnel_parse", "project_tags", "tag_rename_system",
                     "work", "client_add", "client_remove", "timer_start", "timer_stop", "hours_log",
                     "entry_remove", "invoice", "invoice_paid", "invoice_cancel", "invoice_open",
                     "notification_remove", "notifications_clear", "tray_icon_set", "tray_icon_reset", "end_process", "monitor", "ask", "control_toggle", "control_slide", "media", "launch"}
@@ -118,6 +118,30 @@ class System:
                 p["space"] = space
         projects.save(items)
 
+    def project_tags(self, path, tags):
+        items = projects.load()
+        for p in items:
+            if p["path"] == path:
+                p["tags"] = storage.norm_tags(tags)
+        projects.save(items)
+
+    def tag_rename_system(self, old, new):
+        """Тег в проектах, серверах, туннелях, клиентах и часах (стол с задачами и заметками переименовывает хранилище)."""
+        old, new = storage.tag_pair(old, new)
+        changed = 0
+        for load, save in ((projects.load, projects.save), (servers.load, servers.save), (tunnels.load, tunnels.save)):
+            items = load()
+            if n := storage.swap_tag(items, old, new):
+                save(items)
+                changed += n
+
+        def work(data):
+            clients = [c for c in data["clients"] if c["tag"] == old]
+            for client in clients:
+                client["tag"] = new
+            return len(clients) + storage.swap_tag(data["entries"], old, new)
+        return changed + self._change(work)
+
     def project_open(self, path, what):
         if not any(p["path"] == path for p in projects.load()) or not os.path.isdir(path):
             raise storage.Problem("Папка не найдена в проектах")
@@ -166,13 +190,16 @@ class System:
             s["command"] = "ssh " + servers.destination(s["server"])
         return {"servers": own + config, "tunnels": lines, "hidden": hidden}
 
-    def server_save(self, name, server, note="", old=""):
+    def server_save(self, name, server, note="", old="", tags=None):
         address = servers.address(server)
         if not address:
             raise storage.Problem("Адрес: user@host, user@host:2222 или команда ssh")
-        item = {"name": name.strip() or address, "server": address, "note": note.strip()}
         items = servers.load()
         at = next((i for i, s in enumerate(items) if s["server"] == old), None)
+        # теги не заданы — остаются прежние
+        kept = items[at].get("tags", []) if at is not None else []
+        item = {"name": name.strip() or address, "server": address, "note": note.strip(),
+                "tags": kept if tags is None else storage.norm_tags(tags)}
         if at is None:
             items.append(item)
             # правка имени из ~/.ssh/config: прежняя строка убирается из списка, сам файл не трогаем
@@ -217,9 +244,11 @@ class System:
     def tunnel_parse(self, text):
         return tunnels.parse(text)
 
-    def tunnel_save(self, name, server, port, kind="L", target="", note="", old=""):
+    def tunnel_save(self, name, server, port, kind="L", target="", note="", old="", tags=None):
+        before = next((t for t in tunnels.load() if t["id"] == old), None)
         item = {"id": old or uuid.uuid4().hex[:8], "name": name.strip(), "note": note.strip(), "kind": kind,
-                "server": server.strip(), "port": str(port).strip(), "target": "" if kind == "D" else target.strip()}
+                "server": server.strip(), "port": str(port).strip(), "target": "" if kind == "D" else target.strip(),
+                "tags": (before["tags"] if before else []) if tags is None else storage.norm_tags(tags)}
         if kind not in tunnels.KINDS:
             raise storage.Problem("Неизвестный вид туннеля")
         error = tunnels.problem(item)
@@ -284,7 +313,7 @@ class System:
     def client_add(self, text):
         client = self._change(lambda d: workdata.add_client(d, text))
         if not client:
-            raise storage.Problem("Укажите название клиента: «Ромашка 2000 ₽»")
+            raise storage.Problem("Укажите название клиента и ставку в час, например «ООО Пример 2000 ₽»")
         return client["id"]
 
     def client_remove(self, client):

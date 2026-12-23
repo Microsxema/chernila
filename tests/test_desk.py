@@ -119,6 +119,42 @@ with tempfile.TemporaryDirectory() as tmp:
             pass
     desk.update_wish(wish["id"], price=4599, currency="₽")
 
+    # теги: один и тот же слой у задач, желаний, долгов, стикеров, заметок и зон
+    assert store.norm_tags("#Сайт, срочно  сайт !!") == ["сайт", "срочно"]
+    desk.update_wish(wish["id"], tags="#игры #сайт")
+    assert desk.wishes()[0]["tags"] == ["игры", "сайт"]
+    debt = desk.add_debt("Леха", "1000", tags="#сайт")
+    assert [d["tags"] for d in desk.debts() if d["id"] == debt] == [["сайт"]]
+    desk.edit_debt(debt, tags="сайт, личное")
+    assert [d["tags"] for d in desk.debts() if d["id"] == debt] == [["сайт", "личное"]]
+    tagged = desk.add_task(space, "проверить #сайт")
+    desk.update_task(space, tagged["id"], tags="сайт срочно")
+    assert [t["tags"] for t in desk.tasks(space) if t["id"] == tagged["id"]] == [["сайт", "срочно"]]
+    sticker = desk.add_sticker(space, "купить #сайт-хостинг и #сайт")
+    note = desk.add_note(space, "План", "делаем #сайт завтра, а #сайты потом")
+    desk.add_zone(space, "Работа #сайт")
+    assert desk.zones(space)[-1]["title"] == "Работа" and desk.zones(space)[-1]["tags"] == ["сайт"]
+    zone = desk.zones(space)[-1]["id"]
+    desk.update_zone(space, zone, title="Работа #сайт #срочно")
+    assert desk.zones(space)[-1]["tags"] == ["сайт", "срочно"]
+    desk.update_zone(space, zone, title="Работа #срочно")  # убранный из названия тег снимается
+    assert desk.zones(space)[-1]["tags"] == ["срочно"]
+    desk.update_zone(space, zone, title="Работа #сайт")
+    assert refused(lambda: desk.tag_rename("два слова", "x")) and refused(lambda: desk.tag_rename("сайт", ""))
+    changed = desk.tag_rename("сайт", "проект")
+    assert changed >= 6, changed
+    assert desk.wishes()[0]["tags"] == ["игры", "проект"]
+    assert [d["tags"] for d in desk.debts() if d["id"] == debt] == [["проект", "личное"]]
+    assert [t["tags"] for t in desk.tasks(space) if t["id"] == tagged["id"]] == [["проект", "срочно"]]
+    assert [s["text"] for s in desk.stickers(space) if s["id"] == sticker] == ["купить #сайт-хостинг и #проект"]
+    assert "#проект завтра, а #сайты потом" in next(n["text"] for n in desk.notes(space) if n["name"] == note)
+    # слияние: перенос в уже существующий тег не плодит повторов
+    desk.tag_rename("срочно", "проект")
+    assert [t["tags"] for t in desk.tasks(space) if t["id"] == tagged["id"]] == [["проект"]]
+    for undo in (lambda: desk.delete_debt(debt), lambda: desk.delete_task(space, tagged["id"]), lambda: desk.delete_sticker(space, sticker),
+                 lambda: desk.delete_note(space, note), lambda: desk.delete_zone(space, zone)):
+        undo()  # остальные проверки ниже рассчитаны на прежний набор данных
+
     desk.place(space, "tasks", [10, -5, 700, 300])
     assert desk.canvas(space)["tasks"] == [10, 0, 700, 300]
     desk.arrange(space)

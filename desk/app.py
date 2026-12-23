@@ -38,7 +38,7 @@ import store as storage  # noqa: E402
 import system  # noqa: E402
 
 # всё, что интерфейс может попросить у хранилища
-STORE_CALLS = {"add_space", "rename_space", "add_task", "update_task", "delete_task", "add_note",
+STORE_CALLS = {"tag_rename", "add_space", "rename_space", "add_task", "update_task", "delete_task", "add_note",
                "save_note", "delete_note", "note_image", "add_wish", "update_wish", "delete_wish",
                "place", "arrange", "add_sticker", "update_sticker", "delete_sticker", "add_zone", "update_zone",
                "delete_zone", "color_space", "set_columns", "add_pin", "remove_pin",

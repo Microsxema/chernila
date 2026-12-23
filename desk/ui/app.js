@@ -282,6 +282,52 @@ function openByTitle(title) {
   else act('add_note', inSpace({title})).then(name => name && openNote(name));
 }
 
+// --- теги: общий слой для всех разделов
+// нажатие на тег открывает всё, что им помечено, в любом разделе
+function openTag(tag) {
+  if (!data) return;
+  if (page !== 'search') back = page;
+  query = '#' + tag;
+  index = [];
+  picked = 0;
+  closeModal();
+  show('search');
+  collect().catch(fail);
+}
+const tagChips = tags => (tags || []).map(t => h('button.chip.tag', {title: 'всё с этим тегом',
+  onclick: e => { e.stopPropagation(); openTag(t); }}, '#' + t));
+const inlineTags = text => [...new Set([...String(text).matchAll(/(?:^|\s)#([\p{L}\d_-]+)/gu)].map(m => m[1].toLowerCase()))];
+let tagPool = {};   // тег -> сколько раз встретился (по последнему полному сбору из всех разделов)
+// известные теги для подсказок: самые частые сверху
+function knownTags() {
+  const count = {...tagPool};
+  if (data) {
+    for (const group of [data.tasks, data.wishes, data.debts, data.zones])
+      for (const item of group || []) for (const t of item.tags || []) count[t] = Math.max(count[t] || 0, 1);
+  }
+  return Object.entries(count).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(e => e[0]);
+}
+const parseTags = text => [...new Set((String(text).match(/[\p{L}\d_-]+/gu) || []).map(t => t.toLowerCase()))];
+const tagText = tags => (tags || []).map(t => '#' + t).join(' ');
+// ряд подсказок под полем тегов: нажатие добавляет или убирает тег; read/write — как поле хранит строку
+function tagSuggest(read, write, limit = 10) {
+  const row = h('div.suggest');
+  const draw = () => {
+    const have = parseTags(read());
+    row.replaceChildren(...knownTags().slice(0, limit).map(t => h('button.chip.tag' + (have.includes(t) ? '.on' : ''), {type: 'button',
+      onclick: () => { write(tagText(have.includes(t) ? have.filter(x => x !== t) : [...have, t])); draw(); }}, '#' + t)));
+  };
+  draw();
+  return {row, draw};
+}
+// поле «теги» для окон: значение берётся из поля при сохранении
+function tagField(initial) {
+  const input = h('input', {value: tagText(initial), placeholder: 'теги: #проект #клиент', spellcheck: false});
+  const hints = tagSuggest(() => input.value, value => { input.value = value; });
+  input.oninput = hints.draw;
+  return {node: h('div.tagfield', null, input, hints.row), get: () => parseTags(input.value)};
+}
+
 // --- перетаскивание мышью
 const GAP = 14;   // между карточками всегда остаётся зазор
 // две рамки [x, y, w, h] слишком близко или налезают
@@ -378,8 +424,7 @@ function tasksPage() {
 function taskCard(task) {
   const [due, hot] = dueText(task.due);
   const node = h('div.task', {'data-id': task.id}, h('b', null, task.title),
-    h('small' + (hot && task.column !== 'done' ? '.hot' : ''), null,
-      [due, ...task.tags.map(t => '#' + t)].filter(Boolean).join('  ')));
+    h('small' + (hot && task.column !== 'done' ? '.hot' : ''), null, due, ...tagChips(task.tags)));
   node.onpointerdown = event => {
     let ghost = null, over = null;
     const rect = node.getBoundingClientRect();
@@ -423,7 +468,8 @@ function editTask(task) {
   const column = h('select', null, data.columns.map(c => h('option', {value: c.id}, c.name)));
   column.value = task.column;
   const space = data.space;
-  modal(field('задача', title), field('срок', due), field('где', column),
+  const tags = tagField(task.tags);
+  modal(field('задача', title), field('срок', due), field('где', column), field('теги', tags.node),
     h('div.row', null, ['claude', 'codex'].map(who => h('button', {onclick: () => {
       closeModal();
       act('ask', {who, space, task: task.id});
@@ -440,7 +486,7 @@ function editTask(task) {
       h('button.main', {onclick: () => {
         closeModal();
         act('update_task', {space, task: task.id, title: title.value, column: column.value,
-          due: due.value.trim().replace(' ', 'T')});
+          due: due.value.trim().replace(' ', 'T'), tags: tags.get()});
       }}, 'сохранить')));
   title.focus();
 }
@@ -802,7 +848,7 @@ const boxOf = n => [n.offsetLeft, n.offsetTop, n.offsetWidth, n.offsetHeight];
 function zoneNode(zone) {
   const space = data.space;
   const [x, y, w, height] = zone.box;
-  const title = h('input', {value: zone.title, spellcheck: false, placeholder: 'название зоны'});
+  const title = h('input', {value: [zone.title, tagText(zone.tags)].join(' '), spellcheck: false, placeholder: 'название зоны #тег'});
   const fit = () => { title.style.width = Math.max(6, title.value.length + 1) + 'ch'; };
   fit();
   title.oninput = fit;
@@ -959,6 +1005,7 @@ function covers(items) {
     ] : w.title.slice(0, 1).toUpperCase()),
     h('b', null, w.title),
     w.price ? h('span.price', null, money(w.price, w.currency)) : null,
+    w.tags.length ? h('div.tags', null, ...tagChips(w.tags)) : null,
     h('span.muted', null, STATE[w.state] + (w.note ? ' · ' + w.note : '')))));
 }
 async function addWish(image, title, price) {
@@ -979,7 +1026,8 @@ function editWish(wish) {
   const kind = select(KIND, wish.kind), state = select(STATE, wish.state);
   const link = h('input', {value: wish.link, placeholder: 'https://…'});
   const note = h('input', {value: wish.note, placeholder: 'примечание: дата выхода, условия покупки…'});
-  modal(field('название', title), field('цена', h('div.row', null, price, cur)), field('раздел', kind), field('статус', state),
+  const tags = tagField(wish.tags);
+  modal(field('название', title), field('цена', h('div.row', null, price, cur)), field('раздел', kind), field('статус', state), field('теги', tags.node),
     field('ссылка', link), field('заметка', note),
     h('div.row', null,
       h('button', {onclick: () => { closeModal(); act('delete_wish', {wish: wish.id}); }}, 'удалить'),
@@ -989,7 +1037,7 @@ function editWish(wish) {
         closeModal();
         act('update_wish', {wish: wish.id, title: title.value || 'Без названия',
           price: parseFloat(price.value.replace(',', '.').replace(/[^\d.]/g, '')) || 0, currency: cur.value, kind: kind.value, state: state.value,
-          link: link.value, note: note.value});
+          link: link.value, note: note.value, tags: tags.get()});
       }}, 'сохранить')));
   title.focus();
 }
@@ -1020,12 +1068,13 @@ function setStream(on, save = true) {
   if (save) call('set_setting', {key: 'stream', value: on}).catch(fail);
 }
 call('settings').then(found => { prefs = found; setStream(found.stream, false); }).catch(() => {});
-const SECTIONS = [['data', 'Данные и git'], ['spaces', 'Пространства'], ['behavior', 'Поведение'], ['icons', 'Значки в панели'], ['keys', 'Клавиши']];
+const SECTIONS = [['data', 'Данные и git'], ['spaces', 'Пространства'], ['behavior', 'Поведение'], ['tags', 'Теги'], ['icons', 'Значки в панели'], ['keys', 'Клавиши']];
 let section = 'data', prefs = null, switches = null, barIcons = null;
 function settingsPage() {
   if (section === 'spaces') return spacesSettings();
   if (section === 'behavior') return behaviorSettings();
   if (section === 'icons') return iconSettings();
+  if (section === 'tags') return tagSettings();
   if (section === 'keys') {
     return h('div.scroll', null, h('div.block.narrow', null, h('h4', null, 'клавиши'),
       KEYS.map(([key, what]) => h('div.row', null, h('span.chip', null, key), h('span.muted', null, what)))));
@@ -1066,6 +1115,38 @@ function iconSettings() {
     barIcons.items.length ? null : h('p.muted', null, 'В трее пока ничего нет.'),
     h('h4', null, 'приложение, которого сейчас нет в трее'),
     h('div.row', null, newId, newIcon, h('button.soft', {onclick: addOne}, 'добавить'))));
+}
+// теги: где что встречается, переименование и слияние (по всем разделам сразу)
+function tagSettings() {
+  if (!index.length) { collect().catch(fail); return h('p.muted', null, 'Чтение…'); }
+  const names = Object.keys(tagPool).sort((a, b) => tagPool[b] - tagPool[a] || a.localeCompare(b));
+  const kindsByTag = {};   // тег -> {раздел: сколько}
+  for (const item of index) for (const t of item.tags || []) {
+    kindsByTag[t] = kindsByTag[t] || {};
+    kindsByTag[t][item.kind] = (kindsByTag[t][item.kind] || 0) + 1;
+  }
+  const rename = async (tag, to) => {
+    to = to.trim().replace(/^#/, '');
+    if (!to || to === tag) return;
+    try {
+      await call('tag_rename', {old: tag, new: to});
+      await call('tag_rename_system', {old: tag, new: to});
+      toast(`#${tag} → #${to}`);
+      index = [];
+      await load();
+    } catch (error) { fail(error); }
+  };
+  const line = tag => {
+    const kinds = kindsByTag[tag] || {};
+    const field = h('input', {value: tag, spellcheck: false});
+    field.onkeydown = e => { if (e.key === 'Enter') rename(tag, field.value); };
+    return h('div.line', {'data-tag': tag},
+      h('div.row', null, ...tagChips([tag]), h('span.muted.grow', null, Object.entries(kinds).map(([k, n]) => `${k}: ${n}`).join(' · ')),
+        field, h('button.soft', {onclick: () => rename(tag, field.value)}, 'переименовать')));
+  };
+  return h('div.scroll', null, h('div.block.narrow', null, h('h4', null, `теги · ${names.length}`),
+    h('p.muted', null, 'Тег связывает объекты из разных разделов. Нажмите на него, чтобы увидеть всё помеченное. Если новое имя уже есть, теги объединятся.'),
+    names.map(line), names.length ? null : h('p.muted', null, 'Тегов пока нет: добавьте #тег к задаче, заметке, желанию, долгу, серверу или проекту.')));
 }
 function spacesSettings() {
   if (!prefs) call('settings').then(found => { prefs = found; if (page === 'settings') renderPage(); }).catch(fail);
@@ -1187,7 +1268,8 @@ const push = () => sync('push');
 const pull = () => sync('pull');
 
 // --- поиск по всему: обычная страница стола, а не окно поверх него
-const ICONS = {'задача': '▢', 'заметка': '≡', 'вишлист': '★', 'проект': '▸', 'сервер': '⇄', 'туннель': '⇄', 'клиент': '◷', 'раздел': '→'};
+const ICONS = {'задача': '▢', 'заметка': '≡', 'вишлист': '★', 'долг': '₽', 'стикер': '▤', 'зона': '▭', 'проект': '▸', 'сервер': '⇄', 'туннель': '⇄', 'клиент': '◷', 'раздел': '→'};
+const KIND_ORDER = ['задача', 'заметка', 'стикер', 'зона', 'вишлист', 'долг', 'проект', 'сервер', 'туннель', 'клиент'];
 let query = '', picked = 0, back = 'overview', index = [];
 function search() {
   if (!data) return;
@@ -1200,31 +1282,49 @@ function search() {
 }
 async function collect() {
   const all = [];
-  for (const space of data.spaces) {
-    const state = await call('state', {space: space.id});
+  const withTags = (tags, text) => text + ' ' + tagText(tags);
+  // всё читается одновременно: пространства и системные разделы
+  const [states, {items}, ssh, work] = await Promise.all([
+    Promise.all(data.spaces.map(space => call('state', {space: space.id}).then(state => [space, state]))),
+    call('projects'), call('servers'), call('work')]);
+  for (const [space, state] of states) {
     state.tasks.forEach(t => all.push({space: space.id, kind: 'задача', title: t.title, where: space.name,
-      tags: t.tags, text: t.title + ' ' + t.tags.map(x => '#' + x).join(' '), open: () => { show('tasks'); editTask(t); }}));
+      tags: t.tags, text: withTags(t.tags, t.title), open: () => { show('tasks'); editTask(t); }}));
     state.notes.forEach(n => all.push({space: space.id, kind: 'заметка', title: n.title, where: space.name,
-      tags: [...n.text.matchAll(/(?:^|\s)#([\p{L}\d_-]+)/gu)].map(m => m[1]), text: n.text, open: () => openNote(n.name)}));
+      tags: inlineTags(n.text), text: n.text, open: () => openNote(n.name)}));
+    state.stickers.forEach(t => all.push({space: space.id, kind: 'стикер', title: t.text.split('\n')[0].slice(0, 60) || 'без текста',
+      where: space.name, tags: inlineTags(t.text), text: t.text, open: () => show('overview')}));
+    state.zones.forEach(z => all.push({space: space.id, kind: 'зона', title: z.title, where: space.name, tags: z.tags,
+      text: withTags(z.tags, z.title), open: () => show('overview')}));
   }
-  data.wishes.forEach(w => all.push({kind: 'вишлист', title: w.title, where: STATE[w.state], text: w.title + ' ' + w.note,
-    open: () => { show('wish'); editWish(w); }}));
-  const {items} = await call('projects');
+  data.wishes.forEach(w => all.push({kind: 'вишлист', title: w.title, where: STATE[w.state], tags: w.tags,
+    text: withTags(w.tags, w.title + ' ' + w.note), open: () => { show('wish'); editWish(w); }}));
+  data.debts.forEach(d => all.push({kind: 'долг', title: d.who, where: `${money(d.left, d.currency)}${d.direction === 'out' ? ' · я должен' : ' · мне должны'}`,
+    tags: d.tags, text: withTags(d.tags, d.who + ' ' + d.note), open: () => show('debts')}));
   items.forEach(p => all.push({kind: 'проект', title: p.name, where: p.short, tags: p.tags,
-    text: p.name + ' ' + p.path + ' ' + p.tags.map(x => '#' + x).join(' '), open: () => show('projects')}));
-  const ssh = await call('servers');
-  ssh.servers.forEach(s => all.push({kind: 'сервер', title: s.name, where: s.server, text: s.name + ' ' + s.note + ' ' + s.server,
-    open: () => show('servers')}));
-  ssh.tunnels.forEach(t => all.push({kind: 'туннель', title: t.name, where: t.note, text: t.name + ' ' + t.note,
-    open: () => show('servers')}));
-  (await call('work')).clients.forEach(c => all.push({kind: 'клиент', title: c.name, where: 'часы и счета', tags: [c.tag],
+    text: withTags(p.tags, p.name + ' ' + p.path), open: () => show('projects')}));
+  ssh.servers.forEach(s => all.push({kind: 'сервер', title: s.name, where: s.server, tags: s.tags || [],
+    text: withTags(s.tags, s.name + ' ' + s.note + ' ' + s.server), open: () => show('servers')}));
+  ssh.tunnels.forEach(t => all.push({kind: 'туннель', title: t.name, where: t.note, tags: t.tags || [],
+    text: withTags(t.tags, t.name + ' ' + t.note), open: () => show('servers')}));
+  work.clients.forEach(c => all.push({kind: 'клиент', title: c.name, where: 'часы и счета', tags: [c.tag],
     text: c.name + ' #' + c.tag, open: () => show('work')}));
+  tagPool = {};
+  for (const item of all) {
+    item.hay = (item.title + ' ' + item.text).toLowerCase();   // готовится один раз, а не на каждое нажатие
+    for (const t of item.tags || []) tagPool[t] = (tagPool[t] || 0) + 1;
+  }
   index = all;
   if (page === 'search') found();
+  if (page === 'settings' && section === 'tags') renderPage();
 }
+// запрос из одного #тега — точное совпадение по тегу, а не поиск по подстроке
+const tagQuery = () => query.trim().match(/^#([\p{L}\d_-]+)$/u)?.[1].toLowerCase() || null;
 function hits() {
   const words = query.trim().toLowerCase();
-  if (words) return index.filter(i => (i.title + ' ' + i.text).toLowerCase().includes(words)).slice(0, 30);
+  const tag = tagQuery();
+  if (tag) return index.filter(i => (i.tags || []).includes(tag)).sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));
+  if (words) return index.filter(i => i.hay.includes(words)).slice(0, 30);
   const sections = [...TABS, ['wish', 'Вишлист'], ['system', 'Система'], ['settings', 'Настройки']];
   return sections.map(([key, name]) => ({kind: 'раздел', title: name, where: '', open: () => show(key)}));
 }
@@ -1240,15 +1340,23 @@ function found() {
   if (!box) return;
   const list = hits();
   picked = Math.max(0, Math.min(picked, list.length - 1));
-  const tags = [...new Set(index.flatMap(i => i.tags || []))].slice(0, 20);
-  box.replaceChildren(
-    !query.trim() && tags.length ? h('div.row', null, h('h4', null, 'теги'), tags.map(t =>
-      h('button.chip', {onclick: () => { query = '#' + t; picked = 0; $('#find').value = query; found(); }}, '#' + t))) : '',
-    h('h4', null, query.trim() ? `найдено: ${list.length}` : 'перейти'),
-    ...list.map((item, i) => h('button.hit' + (i === picked ? '.on' : ''), {onclick: () => openHit(item).catch(fail)},
+  const tags = Object.keys(tagPool).sort((a, b) => tagPool[b] - tagPool[a]).slice(0, 20);
+  const tag = tagQuery();
+  const rows = [];
+  const perKind = {};
+  for (const item of list) perKind[item.kind] = (perKind[item.kind] || 0) + 1;
+  list.forEach((item, i) => {
+    if (tag && (i === 0 || list[i - 1].kind !== item.kind)) rows.push(h('h4', null, `${item.kind} · ${perKind[item.kind]}`));
+    rows.push(h('button.hit' + (i === picked ? '.on' : ''), {onclick: () => openHit(item).catch(fail)},
       h('span.icon', null, ICONS[item.kind]), h('span.name', null, item.title), h('span.muted.where', null, item.where),
-      h('span.muted', null, item.kind))),
-    list.length ? '' : h('p.muted', null, 'Ничего не найдено. Enter создаст из этого задачу.'));
+      h('span.muted', null, item.kind)));
+  });
+  box.replaceChildren(
+    !query.trim() && tags.length || tag ? h('div.row', null, h('h4', null, 'теги'), tags.map(t =>
+      h('button.chip.tag' + (t === tag ? '.on' : ''), {onclick: () => { query = '#' + t; picked = 0; $('#find').value = query; found(); }}, '#' + t))) : '',
+    h('h4', null, tag ? `#${tag}: найдено ${list.length}` : query.trim() ? `найдено: ${list.length}` : 'перейти'),
+    ...rows,
+    list.length ? '' : h('p.muted', null, tag ? 'С этим тегом пока ничего нет.' : 'Ничего не найдено. Enter создаст из этого задачу.'));
   box.querySelector('.hit.on')?.scrollIntoView({block: 'nearest'});
 }
 function searchPage() {
@@ -1322,10 +1430,12 @@ $('#quick').onsubmit = event => {
   if (text.startsWith('!')) done = act('add_note', inSpace({title: text.slice(1)}));
   else if (text.startsWith('*')) {
     let title = text.slice(1).trim().replace(/^хочу\s+/i, '');
+    const wishTags = inlineTags(title);
+    title = title.replace(/(?:^|\s)#[\p{L}\d_-]+/gu, '').trim();
     const price = title.match(/\s(\d[\d ]*(?:[.,]\d{1,2})?)\s*(₽|р|руб|\$|€|usd|eur)?$/i);
     if (price) title = title.slice(0, price.index);
     done = act('add_wish', {title, price: price ? parseFloat(price[1].replace(/ /g, '').replace(',', '.')) : 0,
-      currency: CUR[(price?.[2] || '').toLowerCase()] || '₽',
+      currency: CUR[(price?.[2] || '').toLowerCase()] || '₽', tags: wishTags,
       kind: KIND[wishFilter] && page === 'wish' ? wishFilter : 'thing'});
   } else done = act('add_task', inSpace({text}));
   done.then(result => { if (result !== undefined) input.value = ''; });
@@ -1426,7 +1536,7 @@ function reload() {
       && !document.activeElement.matches('input, textarea')) load().catch(fail);
 }
 window.desk = {fakeTray: items => { tray = items; drawTray(); }, reload, raised: up => { $('#lower').hidden = !up; if (!up) { closeModal(); closeTray(); if (page === 'search') show(back); } }, call, show, load: () => load(), get data() { return data; }, flush, search,
-  h, act, fail, toast, modal, closeModal, field, dayKey, money, PAGES, renderPage, refreshAlerts,
+  h, act, fail, toast, modal, closeModal, field, dayKey, money, PAGES, renderPage, refreshAlerts, tagChips, knownTags, parseTags, tagText, tagSuggest, openTag,
   get page() { return page; }};
 setInterval(refreshAlerts, 10000);
 setInterval(refreshTray, 5000);

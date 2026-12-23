@@ -158,3 +158,27 @@ s.tray_icon_reset("Happ")
 s.tray_icon_reset("нет")
 assert s._bar_read() == {"telegram": "telegram-panel"}
 print("tray icons: ok")
+
+
+# теги в серверах, туннелях, проектах, клиентах: свои и общее переименование
+s = system.System(root)
+s.server_save("стенд", "deploy@stage.example.invalid", tags="#сайт #стенд")
+import servers as _servers  # noqa: E402
+import tunnels as _tunnels  # noqa: E402
+import projects as _projects  # noqa: E402
+assert [x["tags"] for x in _servers.load() if x["name"] == "стенд"] == [["сайт", "стенд"]]
+s.server_save("стенд", "deploy@stage.example.invalid", note="новое", old="deploy@stage.example.invalid")  # теги не заданы — прежние
+assert [x["tags"] for x in _servers.load() if x["name"] == "стенд"] == [["сайт", "стенд"]]
+s.tunnel_save("база тегов", "deploy@stage.example.invalid", "5434", "L", "localhost:5432", tags="сайт")
+assert [t["tags"] for t in _tunnels.load() if t["name"] == "база тегов"] == [["сайт"]]
+s.project_tags(str(home), "#сайт личное")  # папка home уже добавлена выше
+assert [p["tags"] for p in _projects.load() if p["path"] == str(home)] == [["сайт", "личное"]]
+s.client_add("Лютик 100 ₽ #сайт")
+n = s.tag_rename_system("сайт", "проект")
+assert n >= 4, n
+assert [x["tags"] for x in _servers.load() if x["name"] == "стенд"] == [["проект", "стенд"]]
+assert [t["tags"] for t in _tunnels.load() if t["name"] == "база тегов"] == [["проект"]]
+assert [p["tags"] for p in _projects.load() if p["path"] == str(home)] == [["проект", "личное"]]
+assert [c["tag"] for c in s.work()["clients"] if c["name"] == "Лютик"] == ["проект"]
+assert refused(lambda: s.tag_rename_system("а б", "в"))
+print("tags: ok")

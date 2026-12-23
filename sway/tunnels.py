@@ -161,7 +161,8 @@ def stop(t):
 
 def load():
     try:
-        items = [{key: str(item[key]) for key in FIELDS} for item in json.loads(STORE.read_text(encoding="utf-8"))]
+        items = [{**{key: str(item[key]) for key in FIELDS}, "tags": [str(t) for t in item.get("tags", [])]}
+                 for item in json.loads(STORE.read_text(encoding="utf-8"))]
         return [t for t in items if t["kind"] in KINDS and re.fullmatch(r"\w+", t["id"]) and not problem(t)]
     except FileNotFoundError:
         return []
