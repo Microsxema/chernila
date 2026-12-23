@@ -1,0 +1,14 @@
+/* дела */
+.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: 12px; height: 100%; overflow-x: auto; }
+.column { background: var(--panel); border-radius: 12px; padding: 12px; overflow-y: auto; min-width: 0; }
+.column.over { box-shadow: inset 0 0 0 2px var(--accent); }
+.column h4 { margin: 2px 4px 10px; }
+.card .board { gap: 8px; }
+.card .column { padding: 6px; }
+.task { background: var(--card); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; cursor: grab; touch-action: none; overflow-wrap: anywhere; }
+.card .task { background: var(--line); }
+.task b { color: var(--white); font-weight: 500; }
+.task small { display: block; color: var(--muted); }
+.task small.hot { color: var(--accent); }
+.done .task b { color: var(--muted); text-decoration: line-through; }
+.ghost { position: fixed; pointer-events: none; opacity: .85; z-index: 50; box-shadow: 0 0 0 2px var(--accent); }

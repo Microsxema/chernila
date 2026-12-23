@@ -4,7 +4,21 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src desk:; style-src desk: 'unsafe-inline'; img-src desk:">
 <title>Рабочий стол</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/overview.css">
+<link rel="stylesheet" href="css/tasks.css">
+<link rel="stylesheet" href="css/notes.css">
+<link rel="stylesheet" href="css/wishlist.css">
+<link rel="stylesheet" href="css/dialogs.css">
+<link rel="stylesheet" href="css/overview-items.css">
+<link rel="stylesheet" href="css/calendar.css">
+<link rel="stylesheet" href="css/pages.css">
+<link rel="stylesheet" href="css/search.css">
+<link rel="stylesheet" href="css/zones.css">
+<link rel="stylesheet" href="css/servers.css">
+<link rel="stylesheet" href="css/zone-head-stream.css">
+<link rel="stylesheet" href="css/debts.css">
+<link rel="stylesheet" href="css/tags.css">
 </head>
 <body>
 <aside>
@@ -37,7 +51,40 @@
 <div id="quiet" hidden><div id="quiet-time"></div><div id="quiet-date"></div><div id="quiet-urgent"></div><p>щелчок — вернуть стол</p></div>
 <div id="modal" hidden></div>
 <div id="toast" hidden></div>
-<script src="app.js"></script>
-<script src="pages.js"></script>
+<script src="js/core/bridge.js"></script>
+<script src="js/core/time.js"></script>
+<script src="js/shell/tray.js"></script>
+<script src="js/shell/calendar.js"></script>
+<script src="js/core/markdown.js"></script>
+<script src="js/core/tags.js"></script>
+<script src="js/overview/geometry.js"></script>
+<script src="js/overview/drag.js"></script>
+<script src="js/tasks/board.js"></script>
+<script src="js/core/dialogs.js"></script>
+<script src="js/tasks/edit.js"></script>
+<script src="js/overview/layout.js"></script>
+<script src="js/overview/canvas.js"></script>
+<script src="js/overview/arrange.js"></script>
+<script src="js/overview/pin-picker.js"></script>
+<script src="js/overview/zones.js"></script>
+<script src="js/notes/notes.js"></script>
+<script src="js/wishlist/wishlist.js"></script>
+<script src="js/settings/settings.js"></script>
+<script src="js/settings/icons.js"></script>
+<script src="js/settings/tags.js"></script>
+<script src="js/settings/spaces.js"></script>
+<script src="js/settings/behavior.js"></script>
+<script src="js/settings/data.js"></script>
+<script src="js/search/search.js"></script>
+<script src="js/shell/router.js"></script>
+<script src="js/shell/main.js"></script>
+<script src="js/pages/common.js"></script>
+<script src="js/pages/projects.js"></script>
+<script src="js/pages/servers.js"></script>
+<script src="js/pages/work.js"></script>
+<script src="js/pages/system.js"></script>
+<script src="js/pages/pins.js"></script>
+<script src="js/pages/debts.js"></script>
+<script src="js/pages/routes.js"></script>
 </body>
 </html>

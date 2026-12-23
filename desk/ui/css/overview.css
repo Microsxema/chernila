@@ -1,0 +1,9 @@
+/* холст */
+#canvas { position: absolute; inset: 0; overflow: auto; border-radius: 12px; background: var(--panel) radial-gradient(var(--line) 1.2px, transparent 1.4px) 0 0 / 36px 36px; }
+.card { position: absolute; display: flex; flex-direction: column; background: var(--card); border-radius: 10px; border-top: 4px solid var(--accent); box-shadow: 5px 7px 0 #0a0909; overflow: hidden; }
+.card > .head { display: flex; align-items: center; gap: 8px; padding: 8px 8px 6px 14px; cursor: grab; touch-action: none; color: var(--white); font-weight: 700; }
+.card > .head span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card > .head button { padding: 0 7px; color: var(--muted); font-weight: 400; }
+.card > .body { flex: 1; overflow: auto; padding: 0 14px 14px; }
+.card > .grip { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none; background: linear-gradient(135deg, transparent 50%, var(--muted) 50%); opacity: .35; }
+.tools { flex: none; background: var(--card); border-radius: 12px; padding: 4px 8px; display: flex; gap: 4px; }

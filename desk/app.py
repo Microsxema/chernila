@@ -177,8 +177,10 @@ class Desk:
         uri = urllib.parse.urlsplit(request.get_uri())
         relative = urllib.parse.unquote(uri.path).lstrip("/")
         try:
-            if uri.netloc == "app" and relative in ("index.html", "app.js", "pages.js", "style.css"):
-                path = HERE / "ui" / relative
+            if uri.netloc == "app" and relative.endswith((".html", ".js", ".css")):
+                path = (HERE / "ui" / relative).resolve()
+                if not path.is_relative_to((HERE / "ui").resolve()):  # наружу из папки интерфейса не выходим
+                    raise storage.Problem("нет")
             elif uri.netloc == "data" and relative.lower().endswith((".png", ".jpg", ".gif", ".webp")):
                 path = self.store.file(relative)
             else:

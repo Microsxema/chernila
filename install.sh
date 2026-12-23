@@ -73,8 +73,7 @@ if [ "$desk" = app ]; then
     rm -rf "${cfg:?}/sway/chernila/desk-app"
     mkdir -p "$cfg/sway/chernila/desk-app/ui"
     cp "$src/desk/app.py" "$src/desk/store.py" "$src/desk/system.py" "$cfg/sway/chernila/desk-app/"
-    cp "$src/desk/ui/index.html" "$src/desk/ui/app.js" "$src/desk/ui/pages.js" "$src/desk/ui/style.css" \
-        "$cfg/sway/chernila/desk-app/ui/"
+    cp -r "$src/desk/ui/." "$cfg/sway/chernila/desk-app/ui/"
     chmod +x "$cfg/sway/chernila/desk-app/app.py"
     # карточка клавиш легла бы поверх стола; Super+? возвращает её
     if [ ! -e "$HOME/.local/help_disabled" ]; then

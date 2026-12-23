@@ -19,7 +19,7 @@ run install.sh  # повторная установка не портит коп
 for f in desk drawer work workdata agenda projects stickers tunnels servers tasks panel; do
     [ -f "$tmp/home/.config/sway/chernila/$f.py" ] || { echo "не установлен $f.py"; exit 1; }
 done
-for f in app.py store.py system.py ui/index.html ui/app.js ui/pages.js ui/style.css; do
+for f in app.py store.py system.py ui/index.html ui/js/shell/main.js ui/js/pages/debts.js ui/css/base.css; do
     [ -f "$tmp/home/.config/sway/chernila/desk-app/$f" ] || { echo "не установлен desk-app/$f"; exit 1; }
 done
 conf=$tmp/home/.config/sway/config.d/99-zz-chernila.conf

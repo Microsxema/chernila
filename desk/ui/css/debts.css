@@ -1,0 +1,18 @@
+/* долги */
+.debt .acts { display: flex; gap: 4px; align-items: center; }
+.debt .acts button { background: transparent; color: var(--muted); padding: 2px 8px; }
+.debt .acts button:hover, .debt .acts button.on { background: var(--line); color: var(--white); }
+.debt .dform { background: var(--panel); border-radius: 8px; padding: 10px; margin-top: 2px; gap: 8px; align-items: center; }
+.debt .dform input { flex: 1 1 180px; background: var(--line); }
+.debt .dform button { flex: none; padding: 6px 16px; }
+.debt .dform button.soft { background: var(--line); }
+.meter { height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--accent); }
+.sums { display: flex; gap: 12px; }
+.sum { flex: 1; background: var(--card); border-radius: 10px; padding: 12px 16px; display: flex; flex-direction: column; gap: 4px; }
+.sum b { font-size: 22px; font-weight: 500; color: var(--white); }
+.newdebt { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.newdebt .form input { flex: 1 1 200px; }
+.newdebt button { flex: none; padding: 6px 16px; }
+.newdebt button.alt { background: transparent; border: 1px solid var(--line); color: var(--text); }
+.newdebt button.alt:hover { background: var(--line); }
