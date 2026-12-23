@@ -23,13 +23,15 @@ import urllib.parse
 import gi
 
 # на настоящем экране WebKit с этим выводом показывает пустой стол (замечено на Intel Iris Xe)
-os.environ.setdefault("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
+# CHERNILA_GPU=1 — проба с видеокартой: вывод без этого ограничения
+if os.environ.get("CHERNILA_GPU") != "1":
+    os.environ.setdefault("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 gi.require_version("WebKit2", "4.1")
 gi.require_version("GtkLayerShell", "0.1")
-from gi.repository import Gdk, Gio, GLib, Gtk, GtkLayerShell, WebKit2  # noqa: E402
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell, WebKit2  # noqa: E402
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -114,6 +116,7 @@ class Desk:
             GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGWINCH, self.reload)
         if not window_mode:
             threading.Thread(target=self.watch, daemon=True).start()
+        threading.Thread(target=self.warm, daemon=True).start()
         self.view.set_zoom_level(storage.settings()["zoom"])
         self.window.add(self.view)
         self.window.show_all()
@@ -172,7 +175,42 @@ class Desk:
     def script(self, code):
         GLib.idle_add(lambda: self.view.run_javascript(code, None, None, None) and False)
 
-    # desk://app/… — файлы интерфейса, desk://data/… — картинки из папки данных
+    THUMBS = (32, 480)   # ширины миниатюр: подложка-«размытие» и обложка
+
+    def thumb(self, size, relative):
+        """Уменьшенная копия картинки из папки данных: полноразмерные скриншоты тормозят прокрутку.
+        Копии лежат в кэше и пересоздаются, если оригинал новее."""
+        source = self.store.file(relative)
+        if size not in self.THUMBS:
+            raise storage.Problem("нет")
+        cache = pathlib.Path(os.environ.get("XDG_CACHE_HOME") or pathlib.Path.home() / ".cache") / "chernila" / "thumbs"
+        target = cache / f"{size}-{relative.replace('/', '_')}.png"
+        if not target.exists() or target.stat().st_mtime < source.stat().st_mtime:
+            try:
+                pixbuf = GdkPixbuf.Pixbuf.new_from_file(str(source))
+                if pixbuf.get_width() > size:
+                    pixbuf = pixbuf.scale_simple(size, max(1, round(pixbuf.get_height() * size / pixbuf.get_width())),
+                                                 GdkPixbuf.InterpType.BILINEAR)
+                cache.mkdir(parents=True, exist_ok=True)
+                part = target.with_suffix(f".{os.getpid()}.{threading.get_ident()}.part")
+                pixbuf.savev(str(part), "png", [], [])
+                part.replace(target)   # целиком или никак: параллельный запрос не увидит половину файла
+            except GLib.Error:
+                return source   # не читается как картинка: отдаём как есть
+        return target
+
+    def warm(self):
+        """Заранее готовит миниатюры вишлиста, чтобы первый показ не тормозил."""
+        for wish in self.store.wishes():
+            if wish.get("image"):
+                for size in self.THUMBS:
+                    try:
+                        self.thumb(size, "wishlist/img/" + wish["image"])
+                    except (OSError, storage.Problem):
+                        pass
+
+    # desk://app/… — файлы интерфейса, desk://data/… — картинки из папки данных,
+    # desk://thumb/<ширина>/… — их уменьшенные копии
     def serve(self, request):
         uri = urllib.parse.urlsplit(request.get_uri())
         relative = urllib.parse.unquote(uri.path).lstrip("/")
@@ -183,6 +221,9 @@ class Desk:
                     raise storage.Problem("нет")
             elif uri.netloc == "data" and relative.lower().endswith((".png", ".jpg", ".gif", ".webp")):
                 path = self.store.file(relative)
+            elif uri.netloc == "thumb" and relative.lower().endswith((".png", ".jpg", ".gif", ".webp")):
+                width, _, rest = relative.partition("/")
+                path = self.thumb(int(width), rest)
             else:
                 raise storage.Problem("нет")
             data = path.read_bytes()
@@ -230,7 +271,10 @@ class Desk:
             runtime("space").write_text(space)  # сюда лягут снимки по Super+Print
             return self.store.state(space)
         if method in STORE_CALLS:
-            return getattr(self.store, method)(**args)
+            result = getattr(self.store, method)(**args)
+            if method in ("add_wish", "update_wish") and args.get("image"):
+                self.warm()   # новая картинка: миниатюры готовы раньше, чем страница их запросит
+            return result
         if method in ("push", "pull", "status"):
             return getattr(self.sync, method)()
         if method == "set_author":

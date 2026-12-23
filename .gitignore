@@ -1,2 +1,5 @@
 chrome/Cached Theme.pak
 __pycache__/
+
+# настройки редакторов
+.idea/

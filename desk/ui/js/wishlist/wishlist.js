@@ -30,8 +30,9 @@ function covers(items) {
   return h('div.covers', null, items.map(w => h('div.cover.' + w.kind, {onclick: () => editWish(w)},
     w.kind === 'nintendo' ? h('div.band', null, 'NINTENDO SWITCH') : null,
     h('div.pic', null, w.image ? [
-      h('img.back', {src: 'desk://data/wishlist/img/' + w.image}),
-      h('img', {src: 'desk://data/wishlist/img/' + w.image}),
+      // крохотная копия растягивается и даёт размытую подложку без дорогого фильтра; обложка — копия в 480 px
+      h('img.back', {src: 'desk://thumb/32/wishlist/img/' + w.image, loading: 'lazy', decoding: 'async'}),
+      h('img', {src: 'desk://thumb/480/wishlist/img/' + w.image, loading: 'lazy', decoding: 'async'}),
     ] : w.title.slice(0, 1).toUpperCase()),
     h('b', null, w.title),
     w.price ? h('span.price', null, money(w.price, w.currency)) : null,
