@@ -120,3 +120,11 @@ levelbar.meter block.empty { background: transparent; min-height: 6px; }
 .card.c-ce5d97 { border-top: 4px solid #ce5d97; }
 .card.c-3aa99f { border-top: 4px solid #3aa99f; }
 .card.c-878580 { border-top: 4px solid #878580; }
+window.desk.stream .blurable, window.desk.stream .card-body, window.desk.stream .urgent, window.desk.stream .modal-box, window.desk.stream .toast { filter: blur(8px); }
+window.desk.stream .card-head label, window.desk.stream entry.zone-title { filter: blur(6px); }
+window.desk button.armed, window.desk button.armed:backdrop { color: #fffcf0; box-shadow: inset 0 0 0 2px #da702c; background: #282726; }
+window.desk .side button.new, window.desk .side button.new:backdrop { color: #da702c; }
+window.desk button.today, window.desk button.today:backdrop { box-shadow: inset 0 0 0 1px #da702c; }
+.line.fresh { border-left: 3px solid #da702c; }
+window.desk button.tagchip, window.desk button.tagchip:backdrop { background: none; color: #da702c; padding: 0 4px; font-size: 13px; }
+window.desk button.tagchip:hover { background: #343331; }

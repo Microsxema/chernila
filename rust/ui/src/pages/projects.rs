@@ -96,7 +96,7 @@ fn view(app: &Rc<App>, data: &Value) -> Widget {
         let name = label(&text_of(p, "name"));
         name.add_css_class("line-title");
         head.append(&name);
-        if let Some(t) = tag_line(&p["tags"]) {
+        if let Some(t) = tag_line(app, &p["tags"]) {
             head.append(&t);
         }
         let short = label(&text_of(p, "short"));

@@ -146,7 +146,7 @@ fn server_row(app: &Rc<App>, s: &Value) -> gtk4::Box {
         a.add_css_class("muted");
         title.append(&a);
     }
-    if let Some(t) = tag_line(&s["tags"]) {
+    if let Some(t) = tag_line(app, &s["tags"]) {
         title.append(&t);
     }
     left.append(&title);
@@ -364,7 +364,7 @@ fn tunnel_row(app: &Rc<App>, t: &Value) -> gtk4::Box {
     let d = label(&text_of(t, "describe"));
     d.add_css_class("muted");
     head.append(&d);
-    if let Some(tg) = tag_line(&t["tags"]) {
+    if let Some(tg) = tag_line(app, &t["tags"]) {
         head.append(&tg);
     }
     left.append(&head);

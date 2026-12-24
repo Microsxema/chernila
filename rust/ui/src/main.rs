@@ -1,5 +1,6 @@
 //! «Рабочий стол» на GTK4: окно под окнами. Данные и логика — в chernila-core.
 mod app;
+mod extras;
 mod md;
 mod media;
 mod pages;
@@ -51,7 +52,7 @@ fn build(app: &Application, window_mode: bool) {
     let key = gtk4::EventControllerKey::new();
     key.set_propagation_phase(gtk4::PropagationPhase::Capture);
     let d = desk.clone();
-    key.connect_key_pressed(move |_, k, _, mods| {
+    key.connect_key_pressed(move |_, k, keycode, mods| {
         if k == gdk::Key::Escape {
             if d.modal_open() {
                 d.close_modal();
@@ -63,17 +64,57 @@ fn build(app: &Application, window_mode: bool) {
             return glib::Propagation::Stop;
         }
         let typing = gtk4::prelude::RootExt::focus(&d.window).is_some_and(|f| f.is::<gtk4::Text>() || f.is::<gtk4::TextView>());
-        if k == gdk::Key::v && mods.contains(gdk::ModifierType::CONTROL_MASK) && !typing && d.page_name() == "wish" {
-            pages::paste_wish(&d);
+        let ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
+        // по месту клавиши, чтобы работало и в русской раскладке (коды evdev + 8)
+        let is = |letter: gdk::Key, code: u32| k.to_lower() == letter || keycode == code;
+        if ctrl && mods.contains(gdk::ModifierType::SHIFT_MASK) && is(gdk::Key::s, 39) {
+            extras::toggle_stream(&d);
             return glib::Propagation::Stop;
         }
-        if k == gdk::Key::k && mods.contains(gdk::ModifierType::CONTROL_MASK) {
+        if ctrl && is(gdk::Key::v, 55) && !d.modal_open() {
+            match d.page_name().as_str() {
+                "wish" if !typing => {
+                    pages::paste_wish(&d);
+                    return glib::Propagation::Stop;
+                }
+                "overview" if !typing => {
+                    d.clipboard_image(|app, image| match image {
+                        Some(i) => {
+                            app.act("add_sticker", app.in_space(serde_json::json!({"image": i})));
+                        }
+                        None => app.toast("В буфере нет картинки", true),
+                    });
+                    return glib::Propagation::Stop;
+                }
+                // в редакторе обычная вставка текста остаётся; перехватываем только картинку
+                "notes" if d.note_name.borrow().is_some() => {
+                    let formats = gtk4::prelude::WidgetExt::display(&d.window).clipboard().formats();
+                    if formats.contain_mime_type("image/png") || formats.contain_mime_type("image/jpeg") {
+                        pages::insert_image(&d);
+                        return glib::Propagation::Stop;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if ctrl && is(gdk::Key::k, 45) {
             d.show("search");
             return glib::Propagation::Stop;
         }
         glib::Propagation::Proceed
     });
     win.add_controller(key);
+    let drop = gtk4::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY);
+    let d = desk.clone();
+    drop.connect_drop(move |_, value, _, _| {
+        let Ok(list) = value.get::<gdk::FileList>() else { return false };
+        let files = list.files().iter().filter_map(|f| f.path()).collect();
+        let d = d.clone();
+        glib::idle_add_local_once(move || extras::drop_files(&d, files));
+        true
+    });
+    win.add_controller(drop);
+    extras::start(&desk);
 
     if !window_mode {
         watch_signals(desk.clone());
@@ -170,6 +211,10 @@ fn main() -> glib::ExitCode {
         libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut());
     }
     let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|a| a == "--shot") {
+        extras::shot(&config::data_root());
+        return glib::ExitCode::SUCCESS;
+    }
     let window_mode = args.iter().any(|a| a == "--window");
     journal::setup(config::settings().get("debug") == Some(&serde_json::Value::Bool(true)));
     // слой под окнами нужен один

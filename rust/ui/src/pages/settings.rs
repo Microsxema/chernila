@@ -393,6 +393,25 @@ fn switch_line(title: &str, what: &str, on: bool, change: impl Fn(bool) + 'stati
 fn behavior_view(app: &Rc<App>, holder: &GBox) {
     let look = block();
     look.append(&head("стол"));
+    let current = config::settings().get("zoom").and_then(Value::as_f64).unwrap_or(1.0);
+    let zooms: Vec<f64> = app.call("settings", json!({})).ok().and_then(|s| s["zooms"].as_array().cloned()).unwrap_or_default().iter().filter_map(Value::as_f64).collect();
+    let size = column(2);
+    size.add_css_class("line");
+    size.append(&label("Размер текста"));
+    size.append(&muted("крупнее или мельче основной текст на столе"));
+    let buttons = row(6);
+    for z in zooms {
+        let b = button(&format!("{}%", (z * 100.0).round()));
+        b.add_css_class(if (z - current).abs() < 0.001 { "main" } else { "soft" });
+        let a = app.clone();
+        b.connect_clicked(move |_| {
+            crate::extras::apply_zoom(z);
+            run(&a, "set_setting", json!({"key": "zoom", "value": z}), None, |a, _| a.redraw_page());
+        });
+        buttons.append(&b);
+    }
+    size.append(&buttons);
+    look.append(&size);
     let notify = config::settings().get("notify") != Some(&Value::Bool(false));
     let a = app.clone();
     look.append(&switch_line("Всплывающие уведомления", "просроченные задачи, батарея, диск", notify, move |on| {

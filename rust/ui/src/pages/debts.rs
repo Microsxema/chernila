@@ -127,7 +127,7 @@ fn debt_row(app: &Rc<App>, d: &Value, late: bool) -> gtk4::Box {
     let who = label(&text_of(d, "who"));
     who.add_css_class("line-title");
     head.append(&who);
-    if let Some(t) = tag_line(&d["tags"]) {
+    if let Some(t) = tag_line(app, &d["tags"]) {
         head.append(&t);
     }
     let more: Vec<String> = d["more"].as_array().into_iter().flatten().map(|m| format!("{} {}", fmt(amount(m, "amount"), &currency), short(&text_of(m, "date")))).collect();

@@ -97,7 +97,7 @@ fn view(app: &Rc<App>, data: &Value) -> Widget {
     let n = label(&text_of(&c, "name"));
     n.add_css_class("line-title");
     head.append(&n);
-    if let Some(t) = tag_line(&json!([text_of(&c, "tag")])) {
+    if let Some(t) = tag_line(app, &json!([text_of(&c, "tag")])) {
         head.append(&t);
     }
     let rate = label(&format!("{}/ч", money(num(&c, "rate"), &cur)));

@@ -188,6 +188,18 @@ pub fn insert_image(app: &Rc<App>, at: Option<i32>) {
     let Some(name) = app.note_name.borrow().clone() else { return app.toast("Сначала откройте заметку", true) };
     app.clipboard_image(move |app, image| {
         let Some(image) = image else { return app.toast("В буфере нет картинки", true) };
+        insert_data(app, &name, image, at);
+    });
+}
+
+/// Картинка (PNG/JPEG в base64) уходит в открытую заметку.
+pub fn insert_data_open(app: &Rc<App>, image: String) {
+    let Some(name) = app.note_name.borrow().clone() else { return app.toast("Сначала откройте заметку", true) };
+    insert_data(app, &name, image, None);
+}
+
+fn insert_data(app: &Rc<App>, name: &str, image: String, at: Option<i32>) {
+    {
         let space = app.space();
         let path = match app.call("note_image", json!({"space": space, "data": image})) {
             Ok(p) => text_of(&json!({"p": p}), "p"),
@@ -204,5 +216,5 @@ pub fn insert_image(app: &Rc<App>, at: Option<i32>) {
             Ok(_) => app.load(None),
             Err(e) => app.fail(&e),
         }
-    });
+    }
 }

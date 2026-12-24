@@ -141,19 +141,26 @@ pub fn new(window: &ApplicationWindow, api: Arc<Api>, system: Arc<System>, layer
 }
 
 fn wire(app: &Rc<App>, new_space: &gtk4::Button) {
-    for (key, text) in [("wish", "★ вишлист"), ("search", "⌕ поиск        Ctrl K"), ("system", "▤ система"), ("settings", "⚙ настройки"), ("quiet", "◌ тихий режим"), ("stream", "◉ режим стримера")] {
+    for (key, text) in [("wish", "★ вишлист"), ("search", "⌕ поиск        Ctrl K"), ("system", "▤ система"), ("settings", "⚙ настройки"), ("tray", "♪ уведомления"), ("quiet", "◌ тихий режим"), ("stream", "◉ режим стримера")] {
         let b = button(text);
         b.set_widget_name(key);
         let a = app.clone();
         b.connect_clicked(move |_| match key {
             "quiet" => quiet(&a),
-            "stream" => a.toast("Режим стримера пока не перенесён", true),
+            "stream" => crate::extras::toggle_stream(&a),
+            "tray" => crate::extras::tray(&a),
             other => a.show(other),
         });
         app.common.append(&b);
     }
     let a = app.clone();
     new_space.connect_clicked(move |_| add_space(&a));
+    if let Some(clock) = app.time.parent() {
+        let click = gtk4::GestureClick::new();
+        let a = app.clone();
+        click.connect_released(move |_, _, _, _| crate::extras::calendar_today(&a));
+        clock.add_controller(click);
+    }
     let a = app.clone();
     app.push.connect_clicked(move |b| {
         b.set_sensitive(false);
@@ -354,6 +361,11 @@ pub fn render(app: &Rc<App>) {
         child = w.next_sibling();
     }
     app.quick_row.set_visible(["overview", "tasks", "wish"].contains(&page.as_str()));
+    if page == "overview" {
+        app.content.remove_css_class("blurable");
+    } else {
+        app.content.add_css_class("blurable");
+    }
     clear(&app.content);
     app.content.append(&app.build_page());
     render_urgent(app);

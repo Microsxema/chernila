@@ -133,11 +133,22 @@ pub fn tag_text(tags: &Value) -> String {
     tags.as_array().into_iter().flatten().filter_map(|t| t.as_str().map(|s| format!("#{s}"))).collect::<Vec<_>>().join(" ")
 }
 
-pub fn tag_line(tags: &Value) -> Option<gtk4::Label> {
-    let t = tag_text(tags);
-    (!t.is_empty()).then(|| {
-        let l = label(&t);
-        l.add_css_class("price");
-        l
-    })
+/// Теги карточки: щелчок по тегу открывает поиск по нему.
+pub fn tag_line(app: &Rc<App>, tags: &Value) -> Option<gtk4::Box> {
+    let list: Vec<&str> = tags.as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    if list.is_empty() {
+        return None;
+    }
+    let line = crate::app::row(4);
+    for t in list {
+        let b = button(&format!("#{t}"));
+        b.add_css_class("tagchip");
+        let (a, q) = (app.clone(), format!("#{t}"));
+        b.connect_clicked(move |_| {
+            a.set_flag("q", &q);
+            a.show("search");
+        });
+        line.append(&b);
+    }
+    Some(line)
 }

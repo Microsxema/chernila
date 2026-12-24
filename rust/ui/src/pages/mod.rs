@@ -24,6 +24,19 @@ pub fn paste_wish(app: &Rc<App>) {
     wish::paste(app);
 }
 
+pub fn add_wish(app: &Rc<App>, image: Option<String>) {
+    wish::add_wish(app, image);
+}
+
+pub fn insert_image_data(app: &Rc<App>, image: String) {
+    notes::insert_data_open(app, image);
+}
+
+/// Вставка картинки из буфера в открытую заметку.
+pub fn insert_image(app: &Rc<App>) {
+    notes::insert_image(app, None);
+}
+
 
 
 pub fn build(app: &Rc<App>) -> Widget {
