@@ -362,10 +362,11 @@ impl Cv {
     fn extent(&self) {
         let Some(f) = self.fixed.upgrade() else { return };
         let boxes = self.cards.borrow().iter().map(|c| c.b.get()).chain(self.zones.borrow().iter().map(|z| z.b.get())).collect::<Vec<_>>();
-        let w = boxes.iter().map(|b| b[0] + b[2]).max().unwrap_or(0) + 24;
-        let h = boxes.iter().map(|b| b[1] + b[3]).max().unwrap_or(0) + 24;
+        let right = boxes.iter().map(|b| b[0] + b[2]).max().unwrap_or(0);
+        let bottom = boxes.iter().map(|b| b[1] + b[3]).max().unwrap_or(0);
         // пока всё помещается, холст не навязывает размер: он занимает окно и полос прокрутки нет
-        f.set_size_request(if w > self.width { w } else { -1 }, if h > self.height { h } else { -1 });
+        // запас у края (по раскладке карточка не ближе 16 px) полосу не вызывает: она нужна, только когда карточка вышла за окно
+        f.set_size_request(if right > self.width - 8 { right + 24 } else { -1 }, if bottom > self.height - 8 { bottom + 24 } else { -1 });
     }
 
     fn mark_zone(&self, card: Option<B>) {
