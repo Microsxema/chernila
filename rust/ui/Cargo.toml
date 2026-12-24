@@ -9,7 +9,7 @@ description = "«Рабочий стол» на GTK4: окно под окнам
 
 [dependencies]
 chernila-core = { path = "../core" }
-gtk4 = { version = "0.11", features = ["v4_8"] }
+gtk4 = { version = "0.11", features = ["v4_10"] }
 gtk4-layer-shell = "0.9"
 serde_json = { version = "1", features = ["preserve_order"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }

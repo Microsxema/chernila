@@ -7,7 +7,11 @@ use gtk4::Widget;
 
 use crate::app::{label, App};
 
+mod common;
+mod debts;
 mod notes;
+mod projects;
+mod servers;
 mod tasks;
 mod wish;
 
@@ -22,6 +26,9 @@ pub fn build(app: &Rc<App>) -> Widget {
         "overview" | "tasks" => tasks::page(app),
         "notes" => notes::page(app),
         "wish" => wish::page(app),
+        "debts" => debts::page(app),
+        "projects" => projects::page(app),
+        "servers" => servers::page(app),
         other => {
             let l = label(&format!("Раздел «{other}» ещё не перенесён на GTK4."));
             l.add_css_class("muted");

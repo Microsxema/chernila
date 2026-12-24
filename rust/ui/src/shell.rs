@@ -131,6 +131,9 @@ pub fn new(window: &ApplicationWindow, api: Arc<Api>, system: Arc<System>, layer
         wish_filter: RefCell::new("all".into()),
         pending_note: RefCell::new(None),
         save_timer: RefCell::new(None),
+        drafts: RefCell::new(HashMap::new()),
+        cache: RefCell::new(HashMap::new()),
+        flags: RefCell::new(HashMap::new()),
     });
     wire(&app, &new_space);
     app

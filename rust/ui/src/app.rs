@@ -53,6 +53,12 @@ pub struct App {
     pub wish_filter: RefCell<String>,
     pub pending_note: RefCell<Option<Value>>,
     pub save_timer: RefCell<Option<glib::SourceId>>,
+    /// Набранное в полях переживает перерисовку страницы.
+    pub drafts: RefCell<HashMap<String, String>>,
+    /// Последнее прочитанное страницами, чтобы они не мигали.
+    pub cache: RefCell<HashMap<String, Value>>,
+    /// Прочие мелкие состояния страниц (какая панель открыта и т. п.).
+    pub flags: RefCell<HashMap<String, String>>,
 }
 
 pub fn text_of(v: &Value, key: &str) -> String {
@@ -279,6 +285,35 @@ impl App {
                     self.open_note(name.as_str().unwrap_or(""));
                 }
             }
+        }
+    }
+
+    /// Перерисовать только страницу: боковая панель и шапка остаются.
+    pub fn redraw_page(self: &Rc<Self>) {
+        clear(&self.content);
+        self.content.append(&self.build_page());
+    }
+
+    pub fn flag(&self, key: &str) -> String {
+        self.flags.borrow().get(key).cloned().unwrap_or_default()
+    }
+
+    pub fn set_flag(&self, key: &str, value: &str) {
+        if value.is_empty() {
+            self.flags.borrow_mut().remove(key);
+        } else {
+            self.flags.borrow_mut().insert(key.into(), value.into());
+        }
+    }
+
+    pub fn draft(&self, key: &str) -> String {
+        self.drafts.borrow().get(key).cloned().unwrap_or_default()
+    }
+
+    pub fn clear_drafts(&self, keys: &[&str]) {
+        let mut d = self.drafts.borrow_mut();
+        for k in keys {
+            d.remove(*k);
         }
     }
 

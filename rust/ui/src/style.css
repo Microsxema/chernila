@@ -63,3 +63,20 @@ window.desk button.note-item.on, window.desk button.note-item.on:backdrop { back
 .cover-nintendo .cover-title, .cover-nintendo .price, .cover-nintendo .muted { color: #fffcf0; }
 .price { color: #da702c; }
 textview { padding: 4px; }
+.block { background: #141413; border-radius: 12px; padding: 14px; }
+.line { background: #282726; border-radius: 10px; padding: 10px 12px; }
+.line-title { color: #fffcf0; font-weight: 500; }
+.late-text { color: #d14d41; }
+.on-state { color: #879a39; } .wait-state { color: #d0a215; } .error-state { color: #d14d41; } .off-state { color: #878580; }
+.sum { background: #282726; border-radius: 10px; padding: 12px 16px; }
+.sum-value { font-size: 22px; color: #fffcf0; }
+progressbar.meter trough { min-height: 3px; background: #343331; border-radius: 2px; }
+progressbar.meter progress { min-height: 3px; background: #da702c; border-radius: 2px; }
+.dform { background: #141413; border-radius: 8px; padding: 10px; }
+window.desk button.tab, window.desk button.tab:backdrop { color: #878580; padding: 2px 8px; }
+window.desk button.tab.on, window.desk button.tab.on:backdrop, window.desk button.tab:hover { background: #343331; color: #fffcf0; }
+.line entry, .block entry, .dform entry { background: #343331; padding: 8px 12px; }
+dropdown, dropdown button { background: #343331; color: #cecdc3; border-radius: 8px; box-shadow: none; }
+switch { background: #343331; border-radius: 12px; }
+switch:checked { background: #da702c; }
+switch slider { background: #cecdc3; border-radius: 10px; }
