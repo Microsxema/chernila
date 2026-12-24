@@ -18,6 +18,10 @@ import store  # noqa: E402
 HOME = pathlib.Path.home()
 DATA = HOME / "Desk"
 SHOTS = pathlib.Path(os.environ.get("SHOTS") or HOME)
+# DESK_BIN=путь — проверить оболочку на Rust вместо desk/app.py (те же сценарии)
+APP = [os.environ["DESK_BIN"]] if os.environ.get("DESK_BIN") else [sys.executable, str(REPO / "desk/app.py")]
+if os.environ.get("DESK_BIN"):
+    os.environ["CHERNILA_UI"] = str(REPO / "desk/ui")
 
 
 def run(*args):
@@ -83,7 +87,7 @@ canvas = lambda: desk.canvas(space)
 text = lambda: (folder / "notes" / f"{note}.md").read_text(encoding="utf-8")
 
 log = open(SHOTS / "app.log", "w")
-app = subprocess.Popen([sys.executable, str(REPO / "desk/app.py")], stdout=log, stderr=log)
+app = subprocess.Popen(APP, stdout=log, stderr=log)
 try:
     time.sleep(4)
     mouse = pointer.Pointer()
@@ -142,14 +146,14 @@ try:
     fake.mkdir(exist_ok=True)
     (fake / "slurp").write_text("#!/bin/sh\necho '0,0 300x200'\n")
     (fake / "slurp").chmod(0o755)
-    subprocess.run([sys.executable, str(REPO / "desk/app.py"), "--shot"], check=True,
+    subprocess.run(APP + ["--shot"], check=True,
                    env=dict(os.environ, PATH=f"{fake}:{os.environ['PATH']}"), stdout=subprocess.DEVNULL,
                    stderr=subprocess.DEVNULL, timeout=30)
     wait("снимок области стал стикером", lambda: desk.stickers(space)[-1]["image"].endswith(".png"))
 
     # остальные страницы: кнопки нажимает сценарий внутри приложения
     (HOME / "work").mkdir(exist_ok=True)
-    app = subprocess.Popen([sys.executable, str(REPO / "desk/app.py"), "--test", str(REPO / "tests/desk_pages.js")],
+    app = subprocess.Popen(APP + ["--test", str(REPO / "tests/desk_pages.js")],
                            stdout=subprocess.PIPE, stderr=log, text=True)
     for line in app.stdout:
         line = line.strip()
@@ -167,7 +171,7 @@ try:
 
     # поднятый стол всегда можно убрать: Esc, другой рабочий стол, новое окно
     trace = SHOTS / "layer.log"
-    app = subprocess.Popen([sys.executable, str(REPO / "desk/app.py")], stdout=subprocess.DEVNULL,
+    app = subprocess.Popen(APP, stdout=subprocess.DEVNULL,
                            stderr=open(trace, "w"), env=dict(os.environ, WAYLAND_DEBUG="1"))
     time.sleep(4)
     layers = lambda: [line.rsplit("set_layer(", 1)[1][0] for line in trace.read_text().splitlines()

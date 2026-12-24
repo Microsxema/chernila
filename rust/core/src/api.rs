@@ -17,35 +17,35 @@ pub struct Api {
 /// Методы, которые могут думать долго (git): их выполняют не в потоке интерфейса.
 pub const SLOW: [&str; 5] = ["push", "pull", "set_remote", "set_author", "status"];
 
-fn args_obj(args: &Value) -> Obj {
+pub(crate) fn args_obj(args: &Value) -> Obj {
     args.as_object().cloned().unwrap_or_default()
 }
 
-fn need<'a>(args: &'a Obj, key: &str) -> Result<&'a Value> {
+pub(crate) fn need<'a>(args: &'a Obj, key: &str) -> Result<&'a Value> {
     args.get(key).ok_or_else(|| Problem::new(format!("Не хватает поля «{key}»")))
 }
 
-fn text(args: &Obj, key: &str) -> Result<String> {
+pub(crate) fn text(args: &Obj, key: &str) -> Result<String> {
     Ok(pystr(need(args, key)?))
 }
 
-fn text_or(args: &Obj, key: &str, default: &str) -> String {
+pub(crate) fn text_or(args: &Obj, key: &str, default: &str) -> String {
     args.get(key).map(pystr).unwrap_or_else(|| default.to_string())
 }
 
-fn opt<'a>(args: &'a Obj, key: &str) -> Option<&'a Value> {
+pub(crate) fn opt<'a>(args: &'a Obj, key: &str) -> Option<&'a Value> {
     args.get(key).filter(|v| !v.is_null())
 }
 
-fn without(args: &Obj, keys: &[&str]) -> Obj {
+pub(crate) fn without(args: &Obj, keys: &[&str]) -> Obj {
     args.iter().filter(|(k, _)| !keys.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect()
 }
 
-fn list(value: Option<&Value>) -> Option<Vec<Value>> {
+pub(crate) fn list(value: Option<&Value>) -> Option<Vec<Value>> {
     value.and_then(Value::as_array).cloned()
 }
 
-fn runtime(name: &str) -> PathBuf {
+pub(crate) fn runtime(name: &str) -> PathBuf {
     PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").filter(|p| !p.is_empty()).unwrap_or_else(|| "/tmp".into())).join(format!("chernila-{name}"))
 }
 

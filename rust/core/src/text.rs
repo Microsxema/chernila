@@ -272,3 +272,19 @@ pub fn is_one_word(text: &str) -> bool {
 pub fn inline_tag(old: &str) -> Regex {
     Regex::new(&format!(r"(?i)(?<!\S)#{}(?![\w-])", fancy_regex::escape(old))).unwrap()
 }
+
+/// Заменяет тег в списке строк; сливает с уже стоящим. Истина, если список изменился.
+pub fn swap_in(tags: &mut Vec<String>, old: &str, new: &str) -> bool {
+    if !tags.iter().any(|t| t == old) {
+        return false;
+    }
+    let mut result: Vec<String> = Vec::new();
+    for t in tags.iter() {
+        let t = if t == old { new.to_string() } else { t.clone() };
+        if !result.contains(&t) {
+            result.push(t);
+        }
+    }
+    *tags = result;
+    true
+}

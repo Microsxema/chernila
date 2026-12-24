@@ -56,6 +56,13 @@ impl serde_json::ser::Formatter for Spaced {
     }
 }
 
+/// JSON одной строкой, как `json.dumps` в Python.
+pub fn to_text_spaced<T: serde::Serialize + ?Sized>(data: &T) -> Result<String> {
+    let mut out = Vec::new();
+    data.serialize(&mut serde_json::Serializer::with_formatter(&mut out, Spaced))?;
+    Ok(String::from_utf8_lossy(&out).into_owned())
+}
+
 pub fn save_setting(key: &str, value: &Value) -> Result<()> {
     let allowed = match (key, value) {
         ("data", Value::String(_)) => true,
@@ -72,10 +79,7 @@ pub fn save_setting(key: &str, value: &Value) -> Result<()> {
     }
     let mut all = settings();
     all.insert(key.to_string(), value.clone());
-    let mut out = Vec::new();
-    serde::Serialize::serialize(&all, &mut serde_json::Serializer::with_formatter(&mut out, Spaced))?;
-    out.push(b'\n');
-    fs::write(config, out)?;
+    fs::write(config, to_text_spaced(&all)? + "\n")?;
     Ok(())
 }
 

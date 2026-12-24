@@ -3,6 +3,7 @@
 use crate::{runtime, thumbs};
 use base64::Engine;
 use chernila_core::api::{Api, SLOW};
+use chernila_core::system::{self, System};
 use chernila_core::{config, journal, Problem};
 use gio::prelude::*;
 use gtk::prelude::*;
@@ -12,7 +13,8 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::rc::Rc;
-use std::sync::Arc;
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use javascriptcore::ValueExt;
 use webkit2gtk::{
@@ -21,6 +23,7 @@ use webkit2gtk::{
 };
 
 enum Msg {
+    Lower,
     Script(String),
     Sway(String),
 }
@@ -88,6 +91,8 @@ fn locate(api: &Api, uri: &str) -> Result<PathBuf, Problem> {
 
 pub struct Desk {
     api: Arc<Api>,
+    system: Arc<System>,
+    notified: Arc<Mutex<HashSet<String>>>,
     window: gtk::Window,
     view: WebView,
     sender: glib::Sender<Msg>,
@@ -112,6 +117,7 @@ pub fn run(root: PathBuf, window_mode: bool, test_script: Option<String>, lock: 
             return;
         }
     };
+    let system = Arc::new(System::new(&root));
     let (sender, receiver) = glib::MainContext::channel::<Msg>(glib::Priority::DEFAULT);
 
     let context = WebContext::new_ephemeral();
@@ -168,6 +174,8 @@ pub fn run(root: PathBuf, window_mode: bool, test_script: Option<String>, lock: 
     }
     let desk = Rc::new(Desk {
         api: api.clone(),
+        system,
+        notified: Arc::new(Mutex::new(HashSet::new())),
         window: window.clone(),
         view: view.clone(),
         sender: sender.clone(),
@@ -180,6 +188,7 @@ pub fn run(root: PathBuf, window_mode: bool, test_script: Option<String>, lock: 
         let desk = desk.clone();
         receiver.attach(None, move |msg| {
             match msg {
+                Msg::Lower => desk.lower(),
                 Msg::Script(code) => desk.script_now(&code),
                 Msg::Sway(line) => desk.left(&line),
             }
@@ -219,6 +228,7 @@ pub fn run(root: PathBuf, window_mode: bool, test_script: Option<String>, lock: 
         let api = api.clone();
         std::thread::Builder::new().name("thumbs".into()).spawn(move || thumbs::warm(&api.store)).ok();
     }
+    system::import_notes(&api.store, &PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("Notes"));
     view.set_zoom_level(config::settings().get("zoom").and_then(Value::as_f64).unwrap_or(1.0));
     window.add(&view);
     window.show_all();
@@ -240,13 +250,6 @@ pub fn run(root: PathBuf, window_mode: bool, test_script: Option<String>, lock: 
         });
     }
     view.load_uri("desk://app/index.html");
-    if layer {
-        unsafe {
-            libc::signal(libc::SIGHUP, libc::SIG_DFL);
-            libc::signal(libc::SIGUSR2, libc::SIG_DFL);
-        }
-        // обработчики glib уже стоят: SIG_DFL выше не нужен, но и вреда нет, если они зарегистрированы позже
-    }
     if let Some(mut file) = lock {
         use std::io::Write;
         let _ = file.set_len(0);
@@ -320,15 +323,26 @@ impl Desk {
         let number = message["id"].as_i64().unwrap_or(0);
         let method = message["method"].as_str().unwrap_or("").to_string();
         let args = message.get("args").filter(|a| !a.is_null()).cloned().unwrap_or_else(|| json!({}));
-        if SLOW.contains(&method.as_str()) {
+        if SLOW.contains(&method.as_str()) || system::knows(&method) || method == "signals" {
             // git и проверки системы могут думать долго
-            let (api, tx) = (self.api.clone(), self.sender.clone());
+            let (api, system, notified, tx, test) = (self.api.clone(), self.system.clone(), self.notified.clone(), self.sender.clone(), self.test);
             std::thread::Builder::new().name("запрос".into()).spawn(move || {
-                let reply = answer(&number, &method, || api.call(&method, &args));
+                let reply = answer(&number, &method, &args, || {
+                    if method == "signals" {
+                        signals_call(&api, &system, &notified, test)
+                    } else if system::knows(&method) {
+                        system.call(&method, &args)
+                    } else {
+                        api.call(&method, &args)
+                    }
+                });
                 let _ = tx.send(Msg::Script(reply));
+                if system::LOWERING.contains(&method.as_str()) {
+                    let _ = tx.send(Msg::Lower); // окно, открытое из поднятого стола, не должно остаться под ним
+                }
             }).ok();
         } else {
-            let reply = answer(&number, &method, || self.call(&method, &args));
+            let reply = answer(&number, &method, &args, || self.call(&method, &args));
             self.script_now(&reply);
         }
     }
@@ -377,7 +391,6 @@ impl Desk {
                 Ok(Value::Null)
             }
             "choose_folder" => Ok(self.choose_folder().map(Value::from).unwrap_or(Value::Null)),
-            "signals" => Ok(json!([])), // системные сигналы ещё не перенесены
             _ if Api::knows(method) => self.api.call(method, args),
             _ => Err(Problem::new(format!("Пока не перенесено в Rust: {method}"))),
         }
@@ -394,15 +407,33 @@ impl Desk {
     }
 }
 
+/// Срочное для значка и уведомлений; поверх окон — только то, что нельзя пропустить.
+fn signals_call(api: &Api, system: &System, notified: &Mutex<HashSet<String>>, test: bool) -> Result<Value, Problem> {
+    let found = system.signals(&api.store.board()?);
+    let loud = config::settings().get("notify") != Some(&Value::Bool(false));
+    let mut seen = notified.lock().unwrap_or_else(|e| e.into_inner());
+    for item in &found {
+        let key = item["key"].as_str().unwrap_or("").to_string();
+        let kind = item["kind"].as_str().unwrap_or("");
+        if loud && item["level"] == 2 && ["battery", "disk", "task"].contains(&kind) && !seen.contains(&key) && !test && chernila_core::proc::which("notify-send").is_some() {
+            seen.insert(key);
+            let _ = chernila_core::proc::detached(Command::new("notify-send").args(["-u", "critical", "--", item["title"].as_str().unwrap_or(""), item["why"].as_str().unwrap_or("")]));
+        }
+    }
+    let keys: HashSet<String> = found.iter().filter_map(|i| i["key"].as_str().map(String::from)).collect();
+    seen.retain(|k| keys.contains(k));
+    Ok(Value::Array(found))
+}
+
 /// Ответ интерфейсу: скрипт, который вызовет `window.deskReply`; время и отказы идут в журнал.
-fn answer(number: &i64, method: &str, call: impl FnOnce() -> Result<Value, Problem>) -> String {
+fn answer(number: &i64, method: &str, args: &Value, call: impl FnOnce() -> Result<Value, Problem>) -> String {
     let started = Instant::now();
     let reply = match call() {
         Ok(value) => {
             let ms = started.elapsed().as_millis();
             if method != "log" {
                 if journal::debugging() {
-                    log::debug!("запрос {method} → {ms} мс, {}", journal::size(&value));
+                    log::debug!("запрос {method} {} → {ms} мс, {}", journal::brief(args, 60), journal::size(&value));
                 }
                 if ms > 500 {
                     log::warn!("медленный запрос {method}: {ms} мс");
@@ -411,7 +442,7 @@ fn answer(number: &i64, method: &str, call: impl FnOnce() -> Result<Value, Probl
             json!({"ok": value})
         }
         Err(e) => {
-            log::warn!("запрос {method} → отказ: {e}");
+            log::warn!("запрос {method} {} → отказ: {e}", if journal::debugging() { journal::brief(args, 60) } else { String::new() });
             json!({"error": e.0})
         }
     };

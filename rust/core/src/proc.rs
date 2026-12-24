@@ -63,5 +63,9 @@ pub fn is_executable(path: &std::path::Path) -> bool {
 
 /// Запускает программу отдельно от нас: она переживёт стол и не получает его сигналов.
 pub fn detached(command: &mut Command) -> std::io::Result<()> {
-    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0).spawn().map(|_| ())
+    let mut child = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0).spawn()?;
+    std::thread::spawn(move || {
+        let _ = child.wait(); // не оставляем «зомби»
+    });
+    Ok(())
 }

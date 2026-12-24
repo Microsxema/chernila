@@ -5,15 +5,19 @@
 
 pub mod api;
 pub mod config;
+pub mod controls;
 pub mod files;
 pub mod journal;
 pub mod proc;
+pub mod processes;
 pub mod projects;
 pub mod servers;
+pub mod signals;
 pub mod tunnels;
 pub mod work;
 pub mod store;
 pub mod sync;
+pub mod system;
 pub mod text;
 
 use std::fmt;

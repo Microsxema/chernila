@@ -29,8 +29,13 @@ pub fn new_id() -> String {
 
 /// Запись JSON так же, как Python: `indent=1`, без экранирования не-ASCII, перевод строки в конце.
 pub fn to_text<T: Serialize + ?Sized>(data: &T) -> Result<String> {
+    to_text_indent(data, b" ")
+}
+
+/// То же с другим отступом (в Python `indent=4`).
+pub fn to_text_indent<T: Serialize + ?Sized>(data: &T, indent: &[u8]) -> Result<String> {
     let mut out = Vec::new();
-    let formatter = serde_json::ser::PrettyFormatter::with_indent(b" ");
+    let formatter = serde_json::ser::PrettyFormatter::with_indent(indent);
     data.serialize(&mut serde_json::Serializer::with_formatter(&mut out, formatter))?;
     out.push(b'\n');
     Ok(String::from_utf8_lossy(&out).into_owned())

@@ -162,7 +162,7 @@ pub fn stamp(when: NaiveDateTime) -> String {
     when.format("%Y-%m-%dT%H:%M:%S").to_string()
 }
 
-fn parse_stamp(text: &str) -> Option<NaiveDateTime> {
+pub fn parse_stamp(text: &str) -> Option<NaiveDateTime> {
     NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S").or_else(|_| NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M")).ok()
 }
 
