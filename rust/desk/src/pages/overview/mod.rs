@@ -164,6 +164,11 @@ fn save_place(app: &Rc<App>, id: &str, b: Option<B>) {
 }
 
 fn save_zone(app: &Rc<App>, id: &str, b: B) {
+    if let Some(zones) = app.data.borrow_mut()["zones"].as_array_mut() {
+        if let Some(z) = zones.iter_mut().find(|z| z["id"] == id) {
+            z["box"] = json!(b);
+        }
+    }
     app.call_bg("update_zone", app.in_space(json!({"zone": id, "box": b})), |app, done| match done {
         Ok(_) => app.refresh_git(),
         Err(e) => app.fail(&e),
@@ -229,6 +234,24 @@ fn settle(app: &Rc<App>, lay: &mut Lay, width: i32) {
         let members: Vec<usize> = (0..lay.specs.len())
             .filter(|&i| matches!(lay.saved.get(&lay.specs[i].id), Some(Some(_))) && in_zone_box(&lay.zones[zi], &lay.specs[i].b))
             .collect();
+        // зона не уходит за правый край окна: вместе с карточками возвращается внутрь
+        let zx = {
+            let maxx = (width - 16 - zw).max(0);
+            if zx > maxx {
+                let d = maxx - zx;
+                lay.zones[zi].b[0] = maxx;
+                save_zone(app, &lay.zones[zi].id.clone(), lay.zones[zi].b);
+                for &m in &members {
+                    lay.specs[m].b[0] += d;
+                    let (id, b) = (lay.specs[m].id.clone(), lay.specs[m].b);
+                    lay.saved.insert(id.clone(), Some(b));
+                    save_place(app, &id, Some(b));
+                }
+                maxx
+            } else {
+                zx
+            }
+        };
         // внутри зоны карточки тоже не налезают друг на друга и не выходят за её ширину
         let mut zh = zh;
         let mut order = members.clone();
@@ -660,7 +683,8 @@ fn add_card(cv: &Rc<Cv>, fixed: &Fixed, spec: &Spec) {
         let others = cv.others(&c2.id);
         let ok = |p: [i32; 2]| !others.iter().any(|o| near(&[p[0], p[1], b[2], b[3]], o));
         let s = s2.get();
-        let p = slide(&ok, [b[0], b[1]], [(s[0] + dx as i32).max(0), (s[1] + dy as i32).max(0)]);
+        let right = (cv.width - 16 - b[2]).max(0);
+        let p = slide(&ok, [b[0], b[1]], [(s[0] + dx as i32).clamp(0, right), (s[1] + dy as i32).max(0)]);
         c2.b.set([p[0], p[1], b[2], b[3]]);
         f2.move_(&c2.w, p[0] as f64, p[1] as f64);
         cv.mark_zone(Some(c2.b.get()));
@@ -689,7 +713,8 @@ fn add_card(cv: &Rc<Cv>, fixed: &Fixed, spec: &Spec) {
         let others = cv.others(&c2.id);
         let ok = |p: [i32; 2]| !others.iter().any(|o| near(&[b[0], b[1], p[0], p[1]], o));
         let s = s2.get();
-        let p = slide(&ok, [b[2], b[3]], [(s[0] + dx as i32).max(180), (s[1] + dy as i32).max(100)]);
+        let room = (cv.width - 16 - b[0]).max(180);
+        let p = slide(&ok, [b[2], b[3]], [(s[0] + dx as i32).clamp(180, room), (s[1] + dy as i32).max(100)]);
         c2.b.set([b[0], b[1], p[0], p[1]]);
         c2.w.set_size_request(p[0], p[1]);
     }, move |moved| {
@@ -794,14 +819,13 @@ fn add_zone_widget(cv: &Rc<Cv>, fixed: &Fixed, z: &ZoneD) {
         let carried = if z1.folded { vec![] } else { cv.inside(&z1.b.get()).into_iter().map(|c| { let b = c.b.get(); (c, b) }).collect() };
         *st1.borrow_mut() = (z1.b.get(), carried);
     }, move |dx, dy| {
-        if w2.upgrade().is_none() {
-            return;
-        }
+        let Some(cv) = w2.upgrade() else { return };
         let st = st2.borrow();
         let (start, carried) = (&st.0, &st.1);
         let left = carried.iter().map(|c| c.1[0]).chain([start[0]]).min().unwrap_or(0);
         let top = carried.iter().map(|c| c.1[1]).chain([start[1]]).min().unwrap_or(0);
-        let (mx, my) = ((dx as i32).max(-left), (dy as i32).max(-top));
+        let side = (cv.width - 16 - start[0] - start[2]).max(-left);
+        let (mx, my) = ((dx as i32).clamp(-left, side), (dy as i32).max(-top));
         z2.b.set([start[0] + mx, start[1] + my, start[2], start[3]]);
         f2.move_(&z2.w, (start[0] + mx) as f64, (start[1] + my) as f64);
         for (c, b) in carried {
@@ -817,40 +841,38 @@ fn add_zone_widget(cv: &Rc<Cv>, fixed: &Fixed, z: &ZoneD) {
         let now = z3.b.get();
         let (mx, my) = (now[0] - st.0[0], now[1] - st.0[1]);
         let a = &app3;
-        let run = |method: &str, args: Value| {
-            if let Err(e) = a.call(method, args) {
-                a.fail(&e);
-            }
-        };
-        run("update_zone", a.in_space(json!({"zone": z3.id, "box": now})));
+        save_zone(a, &z3.id, now);
         for (c, _) in &st.1 {
-            run("place", a.in_space(json!({"card": c.id, "box": c.b.get()})));
+            save_place(a, &c.id, Some(c.b.get()));
         }
         if z3.folded {
             for id in &z3.members {
                 let saved = box_of(&a.data.borrow()["canvas"][id.as_str()]);
                 if let Some(at) = saved.or_else(|| cv.defaults.get(id).copied()) {
-                    run("place", a.in_space(json!({"card": id, "box": [at[0] + mx, at[1] + my, at[2], at[3]]})));
+                    save_place(a, id, Some([at[0] + mx, at[1] + my, at[2], at[3]]));
                 }
             }
         }
         drop(st);
-        a.load(None);
+        cv.recount();
+        cv.extent();
     });
 
     if let Some(g) = g {
         let size0 = Rc::new(Cell::new([0, 0]));
         let (w1, z1, s1) = (Rc::downgrade(cv), zn.clone(), size0.clone());
-        let (z2, s2) = (zn.clone(), size0);
+        let (w2, z2, s2) = (Rc::downgrade(cv), zn.clone(), size0);
         let (w3, z3, app3) = (Rc::downgrade(cv), zn, app.clone());
         dragger(&g, fixed, move || {
             if w1.upgrade().is_some() {
                 s1.set([z1.b.get()[2], z1.b.get()[3]]);
             }
         }, move |dx, dy| {
+            let Some(cv) = w2.upgrade() else { return };
             let b = z2.b.get();
             let s = s2.get();
-            let (w, h) = ((s[0] + dx as i32).max(200), (s[1] + dy as i32).max(120));
+            let room = (cv.width - 16 - b[0]).max(200);
+            let (w, h) = ((s[0] + dx as i32).clamp(200, room), (s[1] + dy as i32).max(120));
             z2.b.set([b[0], b[1], w, h]);
             z2.w.set_size_request(w, h);
         }, move |moved| {
@@ -1059,6 +1081,10 @@ fn when_sized(w: &ScrolledWindow, f: impl FnOnce(i32, i32) + 'static) {
     });
 }
 
+thread_local! {
+    static LAST_SIZE: Cell<(i32, i32)> = const { Cell::new((0, 0)) };
+}
+
 pub fn page(app: &Rc<App>) -> Widget {
     let root = column(8);
     let tools = row(6);
@@ -1069,9 +1095,18 @@ pub fn page(app: &Rc<App>) -> Widget {
     let scroll = ScrolledWindow::builder().vexpand(true).hexpand(true).build();
     scroll.add_css_class("canvas");
     root.append(&scroll);
-    let (app, tools2) = (app.clone(), tools);
-    let s = scroll.clone();
-    when_sized(&scroll, move |w, h| populate(&app, &s, &tools2, w, h));
+    // размер холста известен с прошлого раза: строим сразу, без пустого кадра при каждой пересборке страницы
+    let known = LAST_SIZE.with(|l| l.get());
+    if known.0 > 1 {
+        populate(app, &scroll, &tools, known.0, known.1);
+        when_sized(&scroll, |w, h| LAST_SIZE.with(|l| l.set((w, h))));
+    } else {
+        let (app, s) = (app.clone(), scroll.clone());
+        when_sized(&scroll, move |w, h| {
+            LAST_SIZE.with(|l| l.set((w, h)));
+            populate(&app, &s, &tools, w, h);
+        });
+    }
     root.upcast()
 }
 
