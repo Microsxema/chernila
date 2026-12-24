@@ -199,6 +199,10 @@ fn controls(app: &Rc<App>, data: &Value) -> Widget {
         block.append(&h);
         let flow = gtk4::FlowBox::new();
         flow.set_selection_mode(gtk4::SelectionMode::None);
+        // у ячейки FlowBox свой отступ в 3 px: без обнуления кнопки стоят правее подписей
+        flow.add_css_class("tight");
+        flow.set_column_spacing(6);
+        flow.set_row_spacing(6);
         for name in launchers {
             let b = button(&name);
             b.add_css_class("soft");

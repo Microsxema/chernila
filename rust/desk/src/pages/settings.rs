@@ -1,6 +1,6 @@
 //! Настройки: данные и git, пространства, поведение, теги, значки в панели, клавиши, отладка.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::rc::Rc;
@@ -18,8 +18,7 @@ use crate::app::{button, column, label, row, text_of, App};
 const SECTIONS: [(&str, &str); 7] = [("data", "Данные и git"), ("spaces", "Пространства"), ("behavior", "Поведение"), ("tags", "Теги"),
     ("icons", "Значки в панели"), ("keys", "Клавиши"), ("debug", "Отладка")];
 
-const KEYS: [(&str, &str); 7] = [("Super+I", "поиск по всему поверх окон"), ("Super+T", "поднять и опустить стол"),
-    ("Super+Print", "снимок области в стикер"), ("Esc", "опустить стол, закрыть окно"), ("Ctrl+K", "поиск"),
+const KEYS: [(&str, &str); 4] = [("Esc", "опустить стол, закрыть окно"), ("Ctrl+K", "поиск"),
     ("Ctrl+V", "снимок из буфера: стикер, заметка, вишлист"), ("Ctrl+Shift+S", "режим стримера: скрыть адреса, суммы и тексты")];
 
 const CHANGES: [(&str, &str); 10] = [("/notes/img/", "снимки"), ("/notes/", "заметки"), ("tasks.json", "задачи"), ("stickers.json", "стикеры"),
@@ -34,7 +33,7 @@ pub fn page(app: &Rc<App>) -> Widget {
     let page = row(16);
     page.set_vexpand(true);
     let menu = column(4);
-    menu.set_valign(Align::Start);
+    menu.set_valign(Align::Fill);
     menu.add_css_class("block");
     menu.set_size_request(220, -1);
     for (key, name) in SECTIONS {
@@ -61,7 +60,7 @@ pub fn page(app: &Rc<App>) -> Widget {
         "behavior" => behavior_view(app, &holder),
         "tags" => tags_view(app, &holder),
         "icons" => fetch(app, &holder, "tray_icons", icons_view),
-        "keys" => holder.append(&keys_view()),
+        "keys" => holder.append(&keys_view(app)),
         _ => holder.append(&debug_view(app)),
     }
     page.append(&scroll);
@@ -70,15 +69,44 @@ pub fn page(app: &Rc<App>) -> Widget {
 
 /// Прочитать в фоне и нарисовать, когда ответ придёт.
 fn fetch(app: &Rc<App>, holder: &GBox, method: &'static str, view: fn(&Rc<App>, &Value) -> Widget) {
-    holder.append(&muted("Чтение…"));
+    // прошлый ответ лежит в памяти: страница рисуется сразу, а свежие данные подменяют её, только если изменились
+    let key = crate::state::page_key(method);
+    let known = crate::state::get(&key);
+    match &known {
+        Some(v) => holder.append(&view(app, v)),
+        None => {
+            let wait = row(8);
+            let spin = gtk4::Spinner::new();
+            spin.start();
+            wait.append(&spin);
+            wait.append(&muted("Читаю…"));
+            holder.append(&wait);
+        }
+    }
     let holder = holder.clone();
     app.call_bg(method, json!({}), move |app, done| {
         if holder.root().is_none() {
             return;
         }
-        crate::app::clear(&holder);
         match done {
-            Ok(v) => holder.append(&view(app, &v)),
+            Ok(v) => {
+                if known.as_deref() == Some(&v) {
+                    return;
+                }
+                let _ = crate::state::put(&key, v.clone());
+                crate::app::clear(&holder);
+                holder.append(&view(app, &v));
+            }
+            Err(e) if known.is_none() => {
+                // не только всплывающая ошибка: на странице остаётся причина и кнопка повторить
+                crate::app::clear(&holder);
+                holder.append(&muted(&format!("Не прочиталось: {e}")));
+                let again = soft("↻ повторить");
+                again.set_halign(Align::Start);
+                let a = app.clone();
+                again.connect_clicked(move |_| a.redraw_page());
+                holder.append(&again);
+            }
             Err(e) => app.fail(&e),
         }
     });
@@ -417,6 +445,27 @@ fn behavior_view(app: &Rc<App>, holder: &GBox) {
     look.append(&switch_line("Всплывающие уведомления", "просроченные задачи, батарея, диск", notify, move |on| {
         run_plain(&a, "set_setting", json!({"key": "notify", "value": on}), None);
     }));
+    let reload = column(2);
+    reload.add_css_class("line");
+    reload.append(&label("Перечитать данные"));
+    reload.append(&muted("заметки, задачи и панели заново с диска, если что-то поменяли снаружи"));
+    let again = soft("↻ перезагрузить");
+    again.set_halign(gtk4::Align::Start);
+    let a = app.clone();
+    again.connect_clicked(move |_| {
+        // заодно забываем всё, что стол держал в памяти, чтобы страницы прочитались заново
+        crate::state::clear();
+        a.load(None);
+    });
+    reload.append(&again);
+    let (entries, bytes) = crate::state::stats();
+    reload.append(&muted(&format!(
+        "Память стола: {entries} из {} записей, {} из {} КБ. Хранится только пока стол запущен.",
+        crate::state::MAX_ENTRIES,
+        bytes.div_ceil(1024),
+        crate::state::MAX_TOTAL_BYTES / 1024
+    )));
+    look.append(&reload);
     holder.append(&look);
     let sys = block();
     sys.append(&head("система"));
@@ -580,19 +629,83 @@ fn icons_view(app: &Rc<App>, data: &Value) -> Widget {
 
 // --- клавиши
 
-fn keys_view() -> Widget {
-    let b = block();
-    b.append(&head("клавиши"));
-    for (key, what) in KEYS {
-        let r = row(10);
-        let k = label(key);
-        k.add_css_class("chip");
-        k.set_valign(Align::Center);
-        r.append(&k);
-        r.append(&muted(what));
-        b.append(&r);
+/// Клавиши: всё, что настроено в sway (с режимами и подключёнными файлами), и клавиши самого стола. Список ищется по тексту.
+fn keys_view(app: &Rc<App>) -> Widget {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut groups: Vec<crate::swaykeys::Group> = crate::swaykeys::cached(&home);
+    groups.push(crate::swaykeys::Group {
+        title: "Внутри стола".into(),
+        rows: KEYS
+            .iter()
+            .map(|(k, what)| crate::swaykeys::Row { keys: vec![k.to_string()], what: what.to_string(), cmd: String::new() })
+            .collect(),
+    });
+    let root = column(12);
+    let top = row(8);
+    let find = Entry::builder().placeholder_text("найти сочетание или действие").hexpand(true).build();
+    top.append(&find);
+    // конфиг sway правят руками: кнопка читает его заново
+    let again = soft("↻ обновить");
+    again.set_tooltip_text(Some("прочитать конфиг sway заново"));
+    let a = app.clone();
+    again.connect_clicked(move |_| {
+        crate::swaykeys::forget();
+        a.redraw_page();
+    });
+    top.append(&again);
+    root.append(&top);
+    let mut parts: Vec<(GBox, Vec<(GBox, String)>)> = Vec::new();
+    for g in groups {
+        let b = block();
+        b.append(&head(&g.title));
+        let mut rows = Vec::new();
+        for r in g.rows {
+            let line = row(10);
+            line.set_margin_bottom(2);
+            let keys = row(4);
+            keys.set_size_request(250, -1);
+            keys.set_valign(Align::Start);
+            for k in &r.keys {
+                let chip = label(k);
+                chip.add_css_class("chip");
+                chip.set_valign(Align::Start);
+                keys.append(&chip);
+            }
+            line.append(&keys);
+            let what = label(&r.what);
+            what.set_xalign(0.0);
+            what.set_wrap(true);
+            what.set_hexpand(true);
+            what.set_valign(Align::Center);
+            line.append(&what);
+            if !r.cmd.is_empty() {
+                let cmd = muted(&r.cmd);
+                cmd.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+                cmd.set_max_width_chars(48);
+                cmd.set_xalign(1.0);
+                cmd.set_valign(Align::Center);
+                line.set_tooltip_text(Some(&r.cmd));
+                line.append(&cmd);
+            }
+            b.append(&line);
+            rows.push((line, format!("{} {} {}", r.keys.join(" "), r.what, r.cmd).to_lowercase()));
+        }
+        root.append(&b);
+        parts.push((b, rows));
     }
-    b.upcast()
+    find.connect_changed(move |e| {
+        let q = e.text().to_lowercase();
+        for (block, rows) in &parts {
+            let mut any = false;
+            for (line, hay) in rows {
+                let show = q.trim().is_empty() || hay.contains(q.trim());
+                line.set_visible(show);
+                any |= show;
+            }
+            block.set_visible(any);
+        }
+    });
+    root.upcast()
 }
 
 // --- отладка и журнал
@@ -650,41 +763,47 @@ fn debug_view(app: &Rc<App>) -> Widget {
     let info = muted("");
     let asking = Rc::new(Cell::new(false));
     let first = Rc::new(Cell::new(true));
+    let shown: Rc<RefCell<Vec<(String, String)>>> = Rc::new(RefCell::new(vec![]));
 
     let refresh: Rc<dyn Fn()> = {
-        let (app, buffer, scroll, info, asking, first) = (app.clone(), buffer.clone(), scroll.clone(), info.clone(), asking.clone(), first.clone());
+        let (app, buffer, scroll, info, asking, first, shown) = (app.clone(), buffer.clone(), scroll.clone(), info.clone(), asking.clone(), first.clone(), shown.clone());
         Rc::new(move || {
             if asking.get() {
                 return;
             }
             asking.set(true);
             let args = log_args(&app);
-            let (buffer, scroll, info, asking, first) = (buffer.clone(), scroll.clone(), info.clone(), asking.clone(), first.clone());
+            let (buffer, scroll, info, asking, first, shown) = (buffer.clone(), scroll.clone(), info.clone(), asking.clone(), first.clone(), shown.clone());
             app.call_bg("log_read", args, move |app, done| {
                 asking.set(false);
                 let got = match done {
                     Ok(v) => v,
                     Err(e) => return app.fail(&e),
                 };
+                let entries: Vec<(String, String)> = got["entries"].as_array().cloned().unwrap_or_default().iter().map(|e| (text_of(e, "level").to_lowercase(), text_of(e, "text"))).collect();
+                info.set_text(&format!("показано {} из {} · {} · {}", got["shown"], got["total"], text_of(&got, "size"), text_of(&got, "path")));
+                let first_time = first.replace(false);
+                // журнал не менялся: текст не трогаем, иначе он каждые 2 с сбрасывается и прыгает
+                if !first_time && *shown.borrow() == entries {
+                    return;
+                }
                 let adj = scroll.vadjustment();
-                let stick = first.replace(false) || adj.value() + adj.page_size() >= adj.upper() - 40.0;
+                let (old, stick) = (adj.value(), first_time || adj.value() + adj.page_size() >= adj.upper() - 40.0);
                 buffer.set_text("");
-                let entries = got["entries"].as_array().cloned().unwrap_or_default();
                 if entries.is_empty() {
                     buffer.set_text("Записей нет.");
                 }
-                for e in &entries {
+                for (level, text) in &entries {
                     let mut end = buffer.end_iter();
-                    let text = format!("{}\n", text_of(e, "text"));
-                    match text_of(e, "level").to_lowercase().as_str() {
+                    let text = format!("{text}\n");
+                    match level.as_str() {
                         l @ ("error" | "warn") => buffer.insert_with_tags_by_name(&mut end, &text, &[l]),
                         _ => buffer.insert(&mut end, &text),
                     }
                 }
-                info.set_text(&format!("показано {} из {} · {} · {}", got["shown"], got["total"], text_of(&got, "size"), text_of(&got, "path")));
-                if stick {
-                    glib::idle_add_local_once(move || adj.set_value(adj.upper() - adj.page_size()));
-                }
+                *shown.borrow_mut() = entries;
+                // внизу — едем за новыми строками, иначе остаёмся там, где читает человек
+                glib::idle_add_local_once(move || adj.set_value(if stick { adj.upper() - adj.page_size() } else { old }));
             });
         })
     };

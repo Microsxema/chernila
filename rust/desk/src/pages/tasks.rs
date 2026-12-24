@@ -11,12 +11,9 @@ use crate::shell::due_text;
 
 pub fn page(app: &Rc<App>) -> Widget {
     let page = column(8);
-    let bar = row(10);
-    bar.add_css_class("board-bar");
-    let hint = label(if app.editing_columns.get() { "правка колонок: переименовать, переставить, добавить, убрать" } else { "" });
-    hint.add_css_class("muted");
-    hint.set_hexpand(true);
-    bar.append(&hint);
+    // кнопки живут в строке записи, справа от поля, как на обзоре: отдельная строка доске не нужна
+    let bar = row(6);
+    bar.add_css_class("canvas-tools");
     if app.editing_columns.get() {
         let add = button("+ колонка");
         add.add_css_class("soft");
@@ -36,7 +33,14 @@ pub fn page(app: &Rc<App>) -> Widget {
         a.render();
     });
     bar.append(&toggle);
-    page.append(&bar);
+    crate::pages::overview::drop_tools(app);
+    app.quick_row.append(&bar);
+    if app.editing_columns.get() {
+        let hint = label("правка колонок: переименовать, переставить, добавить, убрать");
+        hint.add_css_class("muted");
+        hint.set_xalign(0.0);
+        page.append(&hint);
+    }
     page.append(&board(app));
     page.upcast()
 }
@@ -106,12 +110,26 @@ pub(super) fn board(app: &Rc<App>) -> Widget {
 
 fn column_head(c: &Value, i: usize, count: usize, columns: &[Value], save: impl Fn(Vec<Value>) + Clone + 'static) -> gtk4::Box {
     let head = row(6);
+    head.set_margin_bottom(8);
     let name = Entry::builder().text(text_of(c, "name")).hexpand(true).build();
     let id = text_of(c, "id");
-    let (cols, s) = (columns.to_vec(), save.clone());
-    name.connect_activate(move |e| {
-        s(cols.iter().map(|x| if text_of(x, "id") == id { let mut y = x.clone(); y["name"] = e.text().to_string().into(); y } else { x.clone() }).collect());
-    });
+    // имя сохраняется по Enter и при уходе из поля, иначе набранное терялось при щелчке мимо
+    let rename: Rc<dyn Fn(&Entry)> = {
+        let (cols, s, old) = (columns.to_vec(), save.clone(), text_of(c, "name"));
+        Rc::new(move |e| {
+            let now = e.text().to_string();
+            if now == old || now.trim().is_empty() {
+                return;
+            }
+            s(cols.iter().map(|x| if text_of(x, "id") == id { let mut y = x.clone(); y["name"] = now.clone().into(); y } else { x.clone() }).collect());
+        })
+    };
+    let r = rename.clone();
+    name.connect_activate(move |e| r(e));
+    let focus = gtk4::EventControllerFocus::new();
+    let (r, e) = (rename, name.clone());
+    focus.connect_leave(move |_| r(&e));
+    name.add_controller(focus);
     head.append(&name);
     for (text, to, ok) in [("←", i.wrapping_sub(1), i > 0), ("→", i + 1, i + 1 < count)] {
         let b = button(text);
@@ -125,8 +143,8 @@ fn column_head(c: &Value, i: usize, count: usize, columns: &[Value], save: impl 
         head.append(&b);
     }
     if text_of(c, "id") == "done" {
-        let ok = label("✓");
-        ok.add_css_class("muted");
+        let ok = button("✓");
+        ok.set_sensitive(false);
         ok.set_tooltip_text(Some("колонка завершённых задач: удалить нельзя"));
         head.append(&ok);
     } else {

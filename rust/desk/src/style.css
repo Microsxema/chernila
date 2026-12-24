@@ -4,6 +4,7 @@ window.desk { background: #1c1b1a; color: #cecdc3; font-family: "JetBrainsMono N
 .date, .muted { color: #878580; }
 .date { padding: 0 2px; }
 .head4 { color: #878580; font-size: 11px; letter-spacing: 1px; margin: 22px 10px 8px 10px; }
+.block > .head4:first-child { margin-top: -3px; }
 .dot { border-radius: 3px; min-width: 10px; min-height: 10px; }
 .count { color: #878580; }
 window.desk button, window.desk button:backdrop { background: none; background-image: none; text-shadow: none; -gtk-icon-shadow: none; border: none; box-shadow: none; border-radius: 8px; padding: 7px 10px; color: #cecdc3; min-height: 0; min-width: 0; outline: none; }
@@ -132,3 +133,5 @@ window.desk button.tagchip:hover { background: #343331; }
 /* тема GTK задаёт полоскам отрицательные поля — минимальная ширина уходила в минус */
 progressbar progress { min-width: 2px; }
 scale highlight { min-width: 8px; }
+.tight flowboxchild { padding: 0; }
+flowboxchild { padding: 0; }

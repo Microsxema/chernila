@@ -5,6 +5,8 @@ mod md;
 mod media;
 mod pages;
 mod shell;
+mod state;
+mod swaykeys;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
