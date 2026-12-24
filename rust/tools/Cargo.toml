@@ -1,0 +1,11 @@
+[package]
+name = "chernila-tools"
+version = "0.1.0"
+edition = "2021"
+description = "Сборка тем: GTK-тема chernila-ink и chernila.jar для JetBrains"
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+png = "0.17"
+regex = "1"

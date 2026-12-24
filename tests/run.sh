@@ -2,13 +2,12 @@
 # Все проверки одной командой.
 set -eu
 cd "$(dirname "$0")/.."
-python3 -c 'import ast, glob; [ast.parse(open(f, encoding="utf-8").read(), f) for f in glob.glob("**/*.py", recursive=True)]'
 for f in *.sh */*.sh; do sh -n "$f"; done
-PYTHONDONTWRITEBYTECODE=1 python3 -W ignore tests/test_logic.py
-python3 tests/test_lock.py
-PYTHONDONTWRITEBYTECODE=1 python3 -W ignore tests/test_journal.py
-PYTHONDONTWRITEBYTECODE=1 python3 -W ignore tests/test_desk.py
-PYTHONDONTWRITEBYTECODE=1 python3 -W ignore tests/test_system.py
+command -v cargo >/dev/null || { echo "нужен cargo"; exit 1; }
+(cd rust && cargo test --workspace -q 2>&1 | grep -E "^test result|FAILED|panicked|^error" | grep -v " 0 passed" || true)
+(cd rust && cargo test --workspace -q >/dev/null 2>&1) || { echo "rust: тесты упали"; (cd rust && cargo test --workspace 2>&1 | tail -30); exit 1; }
+(cd rust && cargo build --release -p chernila-desk -p chernila-tools -q 2>&1 | grep -E "^error" -A5 || true)
+tests/test_lock.sh
 tests/test_install.sh
 tests/test_ui_desk.sh
 echo "всё прошло"

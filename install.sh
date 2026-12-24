@@ -7,13 +7,12 @@ cfg=$HOME/.config
 bak=$HOME/.config-backup-chernila
 
 # проверяем заранее, чтобы установка не оборвалась на середине
-for p in python3 rsvg-convert swaymsg; do
+for p in cargo rsvg-convert swaymsg; do
     command -v "$p" >/dev/null || { echo "Нет программы $p" >&2; exit 1; }
 done
-python3 -c 'import gi; gi.require_version("Gtk", "3.0"); gi.require_version("GtkLayerShell", "0.1")' 2>/dev/null ||
-    { echo "Нужны python-gobject, gtk3 и gtk-layer-shell" >&2; exit 1; }
-python3 -c 'import gi; gi.require_version("WebKit2", "4.1")' 2>/dev/null ||
-    { echo "Нужен webkit2gtk-4.1" >&2; exit 1; }
+for lib in gtk+-3.0 gtk-layer-shell-0 webkit2gtk-4.1; do
+    pkg-config --exists "$lib" || { echo "Нужна библиотека $lib (gtk3, gtk-layer-shell, webkit2gtk-4.1)" >&2; exit 1; }
+done
 
 [ -f "$cfg/sway/config" ] || { echo "Нет $cfg/sway/config" >&2; exit 1; }
 grep -q '^set \$theme ' "$cfg/sway/config" || { echo "В sway/config нет строки 'set \$theme'" >&2; exit 1; }
@@ -65,9 +64,10 @@ rm -rf "$cfg/sway/themes/chernila-paper"  # светлый вариант из �
 part=desk-app.conf
 rm -rf "${cfg:?}/sway/chernila/desk-app"
 mkdir -p "$cfg/sway/chernila/desk-app/ui"
-cp "$src"/desk/*.py "$cfg/sway/chernila/desk-app/"
 cp -r "$src/desk/ui/." "$cfg/sway/chernila/desk-app/ui/"
-chmod +x "$cfg/sway/chernila/desk-app/app.py"
+(cd "$src/rust" && cargo build --release -q -p chernila-desk -p chernila-tools)
+cp "$src/rust/target/release/chernila-desk" "$cfg/sway/chernila/desk-app/chernila-desk.new"
+mv "$cfg/sway/chernila/desk-app/chernila-desk.new" "$cfg/sway/chernila/desk-app/chernila-desk"  # запущенный файл не перезаписать, только заменить
 # карточка клавиш легла бы поверх стола; Super+? возвращает её
 if [ ! -e "$HOME/.local/help_disabled" ]; then
     mkdir -p "$HOME/.local"
@@ -112,7 +112,7 @@ if [ -d /usr/share/themes/Matcha-dark-sea ]; then
     fi
     mkdir -p "$bak/.seen"
     touch "$bak/.seen/gtk-4.0"
-    python3 "$src/gtk/build.py"
+    "$src/rust/target/release/gtk-theme"
     mkdir -p "$cfg/gtk-4.0"
     printf '/* chernila */\n@import url("file://%s/.themes/chernila-ink/gtk-4.0/gtk.css");\n' "$HOME" > "$cfg/gtk-4.0/gtk.css"
 fi

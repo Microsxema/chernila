@@ -1,0 +1,20 @@
+[package]
+name = "chernila-desk"
+version = "0.1.0"
+edition = "2021"
+description = "Оболочка «Рабочего стола»: окно под окнами с веб-интерфейсом, без Python"
+
+[dependencies]
+chernila-core = { path = "../core" }
+gtk = "0.18"
+gdk = "0.18"
+gdk-pixbuf = "0.18"
+glib = "0.18"
+gio = "0.18"
+webkit2gtk = { version = "2.0", features = ["v2_40"] }
+javascriptcore-rs = "1"
+gtk-layer-shell = { version = "0.8", features = ["v0_6"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+log = "0.4"
+libc = "0.2"
+base64 = "0.22"

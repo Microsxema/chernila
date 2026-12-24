@@ -18,6 +18,15 @@
   const tab = name => press(name, '#tabs');
   try {
     await until('стол загрузился', () => window.desk && window.desk.data && $('#canvas'));
+    // пустая домашняя папка: нужное для сценария создаём здесь
+    const first = window.desk.data.space;
+    await window.desk.call('add_task', {space: first, text: 'поправить корзину сегодня 18:00 #сайт'});
+    const seeded = await window.desk.call('add_note', {space: first, title: 'Созвон', body: '- [ ] корзина\n'});
+    await window.desk.call('place', {space: first, card: 'note:' + seeded, box: [20, 470, 250, 220]});
+    await window.desk.call('add_wish', {title: 'монитор', kind: 'thing', price: 30000});
+    await window.desk.call('add_wish', {title: 'Бумажный флот', kind: 'nintendo'});
+    await window.desk.reload();
+    await until('заметка на холсте', () => $('[data-card^="note:"]'));
 
     press('+ стикер');
     await until('стикер', () => $('.sticker textarea'));
