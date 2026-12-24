@@ -1,9 +1,0 @@
-/* зоны и стикеры на холсте */
-.zone { position: absolute; border: 2px dashed #575653; border-radius: 14px; background: rgba(206,205,195,.03); }
-.zone .head { display: flex; align-items: center; gap: 8px; padding: 6px 8px; cursor: grab; touch-action: none; min-height: 40px; }
-.zone .head input { background: none; padding: 2px 8px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; flex: 0 1 60%; }
-.zone .head button { margin-left: auto; color: var(--muted); }
-.zone .grip { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none; background: linear-gradient(135deg, transparent 50%, var(--muted) 50%); opacity: .35; }
-.sticker { display: flex; flex-direction: column; gap: 6px; height: 100%; }
-.sticker textarea { flex: 1; min-height: 50px; width: 100%; background: none; padding: 0; resize: none; box-shadow: none; }
-.sticker img { max-height: 65%; object-fit: contain; }

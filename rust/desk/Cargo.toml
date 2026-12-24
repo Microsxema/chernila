@@ -1,20 +1,20 @@
 [package]
-name = "chernila-desk"
+name = "chernila-ui"
 version = "0.1.0"
 edition = "2021"
-description = "Оболочка «Рабочего стола»: окно под окнами с веб-интерфейсом, без Python"
+description = "«Рабочий стол» на GTK4: окно под окнами, без браузера"
+
+# своя сборка: GTK4 и GTK3 (оболочка на WebKit) не уживаются в одном наборе Cargo
+[workspace]
 
 [dependencies]
 chernila-core = { path = "../core" }
-gtk = "0.18"
-gdk = "0.18"
-gdk-pixbuf = "0.18"
-glib = "0.18"
-gio = "0.18"
-webkit2gtk = { version = "2.0", features = ["v2_40"] }
-javascriptcore-rs = "1"
-gtk-layer-shell = { version = "0.8", features = ["v0_6"] }
+gtk4 = { version = "0.11", features = ["v4_10"] }
+gtk4-layer-shell = "0.9"
 serde_json = { version = "1", features = ["preserve_order"] }
-log = "0.4"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+regex = "1"
+async-channel = "2"
 libc = "0.2"
+log = "0.4"
 base64 = "0.22"

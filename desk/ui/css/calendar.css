@@ -1,6 +1,0 @@
-/* календарь */
-.month { display: flex; justify-content: space-between; align-items: center; }
-#modal .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
-#modal .grid button.today { box-shadow: inset 0 0 0 1px var(--accent); }
-#modal .grid i { font-style: normal; color: var(--accent); margin-left: 3px; }
-#modal .grid button.main i { color: var(--bg); }

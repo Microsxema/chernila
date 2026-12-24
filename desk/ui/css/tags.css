@@ -1,9 +1,0 @@
-/* теги */
-.chip.tag { border: 0; cursor: pointer; font-family: inherit; }
-.chip.tag:hover { background: var(--line); }
-.chip.tag.on { background: var(--accent); color: var(--bg); }
-.task small .chip { margin-left: 6px; padding: 0 6px; font-size: 11px; }
-.suggest { display: flex; flex-wrap: wrap; gap: 4px; }
-.tagfield { display: grid; gap: 6px; flex: 1 1 100%; }
-.cover .tags { display: flex; flex-wrap: wrap; gap: 4px; }
-.row .chip.tag { margin: 0 2px; }
