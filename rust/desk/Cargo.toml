@@ -1,11 +1,9 @@
 [package]
-name = "chernila-ui"
+name = "chernila-desk"
 version = "0.1.0"
 edition = "2021"
 description = "«Рабочий стол» на GTK4: окно под окнами, без браузера"
 
-# своя сборка: GTK4 и GTK3 (оболочка на WebKit) не уживаются в одном наборе Cargo
-[workspace]
 
 [dependencies]
 chernila-core = { path = "../core" }

@@ -10,8 +10,8 @@ bak=$HOME/.config-backup-chernila
 for p in cargo rsvg-convert swaymsg; do
     command -v "$p" >/dev/null || { echo "Нет программы $p" >&2; exit 1; }
 done
-for lib in gtk+-3.0 gtk-layer-shell-0 webkit2gtk-4.1; do
-    pkg-config --exists "$lib" || { echo "Нужна библиотека $lib (gtk3, gtk-layer-shell, webkit2gtk-4.1)" >&2; exit 1; }
+for lib in gtk4 gtk4-layer-shell-0; do
+    pkg-config --exists "$lib" || { echo "Нужна библиотека $lib (gtk4, gtk4-layer-shell)" >&2; exit 1; }
 done
 
 [ -f "$cfg/sway/config" ] || { echo "Нет $cfg/sway/config" >&2; exit 1; }
@@ -63,8 +63,7 @@ cp -r "$src/themes/chernila-ink" "$cfg/sway/themes/"
 rm -rf "$cfg/sway/themes/chernila-paper"  # светлый вариант из прежних версий
 part=desk-app.conf
 rm -rf "${cfg:?}/sway/chernila/desk-app"
-mkdir -p "$cfg/sway/chernila/desk-app/ui"
-cp -r "$src/desk/ui/." "$cfg/sway/chernila/desk-app/ui/"
+mkdir -p "$cfg/sway/chernila/desk-app"
 (cd "$src/rust" && cargo build --release -q -p chernila-desk -p chernila-tools)
 cp "$src/rust/target/release/chernila-desk" "$cfg/sway/chernila/desk-app/chernila-desk.new"
 mv "$cfg/sway/chernila/desk-app/chernila-desk.new" "$cfg/sway/chernila/desk-app/chernila-desk"  # запущенный файл не перезаписать, только заменить

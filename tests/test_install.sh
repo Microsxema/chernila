@@ -16,7 +16,7 @@ cp -a "$tmp/home/.config" "$tmp/before"
 
 run install.sh
 run install.sh  # повторная установка не портит копию
-for f in chernila-desk ui/index.html ui/js/shell/main.js ui/js/pages/debts.js ui/css/base.css; do
+for f in chernila-desk; do
     [ -f "$tmp/home/.config/sway/chernila/desk-app/$f" ] || { echo "не установлен desk-app/$f"; exit 1; }
 done
 conf=$tmp/home/.config/sway/config.d/99-zz-chernila.conf
