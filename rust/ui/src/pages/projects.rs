@@ -13,7 +13,7 @@ const APPS: [(&str, &str); 8] = [("webstorm", "WebStorm"), ("goland", "GoLand"),
     ("codex", "codex"), ("codex-resume", "codex resume"), ("terminal", "терминал"), ("files", "файлы")];
 
 pub fn page(app: &Rc<App>) -> Widget {
-    live(app, "projects", "projects", view)
+    live(app, "projects", "projects", 0, view)
 }
 
 fn view(app: &Rc<App>, data: &Value) -> Widget {

@@ -12,6 +12,8 @@ mod debts;
 mod notes;
 mod projects;
 mod servers;
+mod system;
+mod work;
 mod tasks;
 mod wish;
 
@@ -29,6 +31,8 @@ pub fn build(app: &Rc<App>) -> Widget {
         "debts" => debts::page(app),
         "projects" => projects::page(app),
         "servers" => servers::page(app),
+        "work" => work::page(app),
+        "system" => system::page(app),
         other => {
             let l = label(&format!("Раздел «{other}» ещё не перенесён на GTK4."));
             l.add_css_class("muted");

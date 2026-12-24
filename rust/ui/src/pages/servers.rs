@@ -12,7 +12,7 @@ use crate::app::{button, column, label, row, text_of, App};
 const KINDS: [(&str, &str); 3] = [("L", "-L  порт сервера к себе"), ("R", "-R  свой порт на сервер"), ("D", "-D  SOCKS-прокси")];
 
 pub fn page(app: &Rc<App>) -> Widget {
-    live(app, "servers", "servers", view)
+    live(app, "servers", "servers", 3, view)
 }
 
 fn state_class(state: &str) -> &'static str {

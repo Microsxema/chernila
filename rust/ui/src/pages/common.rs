@@ -12,38 +12,54 @@ use crate::app::{button, clear, column, label, App};
 pub type View = fn(&Rc<App>, &Value) -> Widget;
 
 /// Страница сразу рисует то, что помнит, и дочитывает свежее.
-pub fn live(app: &Rc<App>, name: &'static str, method: &'static str, view: View) -> Widget {
+pub fn live(app: &Rc<App>, name: &'static str, method: &'static str, every: u32, view: View) -> Widget {
     let holder = column(0);
     holder.set_vexpand(true);
     let scroll = ScrolledWindow::builder().child(&holder).vexpand(true).hscrollbar_policy(gtk4::PolicyType::Never).build();
-    let draw = {
+    let draw: Rc<dyn Fn()> = {
         let (app, holder) = (app.clone(), holder.clone());
-        move || {
+        Rc::new(move || {
             clear(&holder);
             match app.cache.borrow().get(name) {
                 Some(v) => holder.append(&view(&app, v)),
                 None => holder.append(&label("Чтение…")),
             }
-        }
+        })
     };
     draw();
-    let (a, h, s) = (app.clone(), holder.clone(), scroll.clone());
-    app.call_bg(method, serde_json::json!({}), move |app, done| {
-        match done {
-            Ok(v) => {
-                a.cache.borrow_mut().insert(name.into(), v);
-                // пока в странице печатают, она не перестраивается
-                let typing = h.root().and_then(|r| gtk4::prelude::RootExt::focus(&r)).is_some_and(|f| f.is::<gtk4::Text>() && f.is_ancestor(&h));
-                if h.is_mapped() && !typing {
-                    let at = s.vadjustment().value();
-                    draw();
-                    let adj = s.vadjustment();
-                    glib::idle_add_local_once(move || adj.set_value(at));
+    let fetch: Rc<dyn Fn()> = {
+        let (a, h, s) = (app.clone(), holder.clone(), scroll.clone());
+        Rc::new(move || {
+            let (h, s, draw) = (h.clone(), s.clone(), draw.clone());
+            let a2 = a.clone();
+            a.call_bg(method, serde_json::json!({}), move |app, done| match done {
+                Ok(v) => {
+                    a2.cache.borrow_mut().insert(name.into(), v);
+                    // пока в странице печатают, она не перестраивается
+                    let typing = h.root().and_then(|r| gtk4::prelude::RootExt::focus(&r)).is_some_and(|f| f.is::<gtk4::Text>() && f.is_ancestor(&h));
+                    if h.is_mapped() && !typing {
+                        let at = s.vadjustment().value();
+                        draw();
+                        let adj = s.vadjustment();
+                        glib::idle_add_local_once(move || adj.set_value(at));
+                    }
                 }
+                Err(e) => app.fail(&e),
+            });
+        })
+    };
+    fetch();
+    if every > 0 {
+        let (weak, app) = (holder.downgrade(), app.clone());
+        glib::timeout_add_local(Duration::from_secs(every as u64), move || {
+            let Some(h) = weak.upgrade() else { return glib::ControlFlow::Break };
+            let busy = app.modal_open() || !app.flag("armed").is_empty();
+            if h.is_mapped() && !busy {
+                fetch();
             }
-            Err(e) => app.fail(&e),
-        }
-    });
+            glib::ControlFlow::Continue
+        });
+    }
     scroll.upcast()
 }
 

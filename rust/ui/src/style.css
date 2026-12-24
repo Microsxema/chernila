@@ -80,3 +80,5 @@ dropdown, dropdown button { background: #343331; color: #cecdc3; border-radius: 
 switch { background: #343331; border-radius: 12px; }
 switch:checked { background: #da702c; }
 switch slider { background: #cecdc3; border-radius: 10px; }
+.line.proc { padding: 3px 8px 3px 12px; min-height: 30px; border-radius: 8px; }
+window.desk button.mini, window.desk button.mini:backdrop { padding: 1px 8px; }

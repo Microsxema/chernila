@@ -11,7 +11,7 @@ use super::wish::money as money_in;
 use crate::app::{button, column, label, row, text_of, App};
 
 pub fn page(app: &Rc<App>) -> Widget {
-    live(app, "debts", "debts", view)
+    live(app, "debts", "debts", 0, view)
 }
 
 fn fmt(value: f64, currency: &str) -> String {
