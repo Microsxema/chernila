@@ -424,6 +424,11 @@ fn head_button(text: &str, tip: &str) -> gtk4::Button {
 
 /// Перенос и растяжение с порогом в 5 пикселей: короткий щелчок ничего не двигает. Смещение считается в координатах неподвижного холста `stable`: виджет под жестом
 /// сам едет за курсором, и в его собственных координатах смещение дрожало бы.
+/// Прокрутка холста по вертикали: нужна, чтобы карточку нельзя было утащить ниже видимой области.
+fn view_top(fixed: &Fixed) -> i32 {
+    fixed.parent().and_then(|p| p.downcast::<gtk4::Viewport>().ok()).map_or(0, |v| gtk4::prelude::ScrollableExt::vadjustment(&v).unwrap_or_default().value() as i32)
+}
+
 fn dragger(widget: &impl IsA<Widget>, stable: &impl IsA<Widget>, begin: impl Fn() + 'static, update: impl Fn(f64, f64) + 'static, end: impl Fn(bool) + 'static) {
     let g = GestureDrag::new();
     g.set_button(1);
@@ -684,7 +689,8 @@ fn add_card(cv: &Rc<Cv>, fixed: &Fixed, spec: &Spec) {
         let ok = |p: [i32; 2]| !others.iter().any(|o| near(&[p[0], p[1], b[2], b[3]], o));
         let s = s2.get();
         let right = (cv.width - 16 - b[2]).max(0);
-        let p = slide(&ok, [b[0], b[1]], [(s[0] + dx as i32).clamp(0, right), (s[1] + dy as i32).max(0)]);
+        let low = (view_top(&f2) + cv.height - 16 - b[3]).max(s[1]).max(0);
+        let p = slide(&ok, [b[0], b[1]], [(s[0] + dx as i32).clamp(0, right), (s[1] + dy as i32).clamp(0, low)]);
         c2.b.set([p[0], p[1], b[2], b[3]]);
         f2.move_(&c2.w, p[0] as f64, p[1] as f64);
         cv.mark_zone(Some(c2.b.get()));
@@ -825,7 +831,8 @@ fn add_zone_widget(cv: &Rc<Cv>, fixed: &Fixed, z: &ZoneD) {
         let left = carried.iter().map(|c| c.1[0]).chain([start[0]]).min().unwrap_or(0);
         let top = carried.iter().map(|c| c.1[1]).chain([start[1]]).min().unwrap_or(0);
         let side = (cv.width - 16 - start[0] - start[2]).max(-left);
-        let (mx, my) = ((dx as i32).clamp(-left, side), (dy as i32).max(-top));
+        let down = (view_top(&f2) + cv.height - 16 - start[1] - start[3]).max(0);
+        let (mx, my) = ((dx as i32).clamp(-left, side), (dy as i32).clamp(-top, down));
         z2.b.set([start[0] + mx, start[1] + my, start[2], start[3]]);
         f2.move_(&z2.w, (start[0] + mx) as f64, (start[1] + my) as f64);
         for (c, b) in carried {
@@ -1116,6 +1123,10 @@ fn populate(app: &Rc<App>, scroll: &ScrolledWindow, tools: &GBox, width: i32, he
     let defaults: HashMap<String, B> = lay.specs.iter().map(|c| (c.id.clone(), c.b)).collect();
     let fixed = Fixed::new();
     scroll.set_child(Some(&fixed));
+    // после переноса карточки вниз холст не должен сам прыгать к ней: прокрутка к виджету в фокусе выключена
+    if let Some(v) = scroll.child().and_then(|c| c.downcast::<gtk4::Viewport>().ok()) {
+        v.set_scroll_to_focus(false);
+    }
     let cv = Rc::new(Cv { app: app.clone(), fixed: fixed.downgrade(), cards: RefCell::new(vec![]), zones: RefCell::new(vec![]), defaults, width, height });
     let keep = cv.clone();
     fixed.connect_destroy(move |_| {
