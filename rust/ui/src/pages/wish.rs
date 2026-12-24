@@ -218,7 +218,7 @@ fn dropdown(items: &[(&str, &str)], current: &str) -> DropDown {
     d
 }
 
-fn edit(app: &Rc<App>, wish: &Value) {
+pub fn edit(app: &Rc<App>, wish: &Value) {
     let title_text = text_of(wish, "title");
     let title = Entry::builder().text(if title_text == "Без названия" { "" } else { &title_text }).placeholder_text("название").build();
     let price_now = wish["price"].as_f64().unwrap_or(0.0);

@@ -100,7 +100,7 @@ pub fn clear(container: &GBox) {
     }
 }
 
-fn dispatch(api: &Api, system: &System, method: &str, args: &Value) -> Result<Value, String> {
+pub fn dispatch(api: &Api, system: &System, method: &str, args: &Value) -> Result<Value, String> {
     let done = if system::knows(method) { system.call(method, args) } else { api.call(method, args) };
     done.map_err(|e| e.0)
 }
@@ -165,6 +165,9 @@ impl App {
     pub fn show(self: &Rc<Self>, page: &str) {
         self.flush();
         log::debug!("переход: {page}");
+        if page == "search" && self.page_name() != "search" {
+            *self.back.borrow_mut() = self.page_name();
+        }
         *self.page.borrow_mut() = page.to_string();
         self.render();
     }

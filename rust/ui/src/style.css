@@ -82,3 +82,8 @@ switch:checked { background: #da702c; }
 switch slider { background: #cecdc3; border-radius: 10px; }
 .line.proc { padding: 3px 8px 3px 12px; min-height: 30px; border-radius: 8px; }
 window.desk button.mini, window.desk button.mini:backdrop { padding: 1px 8px; }
+window.desk entry.finder, window.desk entry.finder:backdrop { font-size: 16px; padding: 12px 16px; background: #282726; border-radius: 10px; }
+window.desk button.hit, window.desk button.hit:backdrop { padding: 8px 12px; border-radius: 8px; }
+window.desk button.hit.on, window.desk button.hit.on:backdrop { background: #282726; }
+window.desk button.chip.on, window.desk button.chip.on:backdrop { background: #da702c; color: #1c1b1a; }
+.search button.chip, .search button.chip:backdrop { padding: 3px 10px; }

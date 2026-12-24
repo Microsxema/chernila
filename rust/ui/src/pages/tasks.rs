@@ -184,7 +184,7 @@ fn card(app: &Rc<App>, task: &Value) -> gtk4::Box {
     node
 }
 
-fn edit(app: &Rc<App>, task: &Value) {
+pub fn edit(app: &Rc<App>, task: &Value) {
     let data = app.data.borrow().clone();
     let columns = data["columns"].as_array().cloned().unwrap_or_default();
     let title = Entry::builder().text(text_of(task, "title")).build();
