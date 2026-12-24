@@ -5,7 +5,7 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d); trap 'rm -rf "${tmp:?}"' EXIT
 skel=/etc/skel/.config/sway
 [ -f "$skel/config" ] || { echo "пропуск: нет $skel (нужен Manjaro Sway)"; exit 0; }
-run() { HOME=$tmp/home NO_RELOAD=1 "$repo/$1" ${2:-} >"$tmp/log" 2>&1 || { cat "$tmp/log"; echo "упал $1"; exit 1; }; }
+run() { HOME=$tmp/home NO_RELOAD=1 "$repo/$1" ${2:+"$2"} >"$tmp/log" 2>&1 || { cat "$tmp/log"; echo "упал $1"; exit 1; }; }
 
 mkdir -p "$tmp/home/.config/foot" "$tmp/home/.config/mako" "$tmp/home/.config/gtk-4.0"
 cp -a "$skel" "$tmp/home/.config/sway"
@@ -16,9 +16,7 @@ cp -a "$tmp/home/.config" "$tmp/before"
 
 run install.sh
 run install.sh  # повторная установка не портит копию
-for f in chernila-desk; do
-    [ -f "$tmp/home/.config/sway/chernila/desk-app/$f" ] || { echo "не установлен desk-app/$f"; exit 1; }
-done
+[ -f "$tmp/home/.config/sway/chernila/desk-app/chernila-desk" ] || { echo "не установлен desk-app/chernila-desk"; exit 1; }
 conf=$tmp/home/.config/sway/config.d/99-zz-chernila.conf
 grep -q 'desk-app/chernila-desk' "$conf" || { echo "в конфиге нет стола"; exit 1; }
 if HOME=$tmp/home sway -C -c "$tmp/home/.config/sway/config" 2>&1 | grep -i 'overwriting.*chernila'; then echo "занятая клавиша"; exit 1; fi

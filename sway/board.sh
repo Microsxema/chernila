@@ -10,7 +10,7 @@ dir="${XDG_CACHE_HOME:-$HOME/.cache}/chernila-rnote"
 if command -v rsvg-convert >/dev/null; then
     mkdir -p "$dir"
     for name in $(grep -ao 'cursor-[a-z]*-[a-z]*' /usr/bin/rnote | sort -u) cursor-crosshair cursor-invisible; do
-        r=3; [ $name = cursor-invisible ] && r=0
+        r=3; [ "$name" = cursor-invisible ] && r=0
         [ -f "$dir/$name.svg" ] || printf '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="%s" fill="#da702c" stroke="none"/></svg>' $r |
             rsvg-convert -o "$dir/$name.svg"
     done

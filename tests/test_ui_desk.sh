@@ -5,7 +5,7 @@ set -eu
 repo=$(cd "$(dirname "$0")/.." && pwd)
 bin=${DESK_BIN:-$repo/rust/target/release/chernila-desk}
 [ -x "$bin" ] || { echo "нет $bin: cd rust && cargo build --release -p chernila-desk"; exit 1; }
-for p in grim; do command -v "$p" >/dev/null || { echo "пропуск: нет $p"; exit 0; }; done
+command -v grim >/dev/null || { echo "пропуск: нет grim"; exit 0; }
 tmp=$(mktemp -d); trap 'rm -rf "${tmp:?}"' EXIT
 home=$tmp/home; run=$tmp/run; shots=${SHOTS:-$tmp}
 mkdir -p "$home/work" "$run" "$shots"; chmod 700 "$run"

@@ -11,6 +11,7 @@ element  { padding: 20px; text-color: $fg; }
 element-text { font: \"JetBrainsMono NF 80\"; horizontal-align: 0.5; text-color: inherit; }
 element selected { text-color: $sel; }
 ") || exit 0
+# shellcheck disable=SC2016  # $purge_cliphist раскрывает sway, не shell
 case $choice in [345]) swaymsg 'exec $purge_cliphist' >/dev/null ;; esac
 case $choice in
     0) exec /usr/share/sway/scripts/lock.sh ;;

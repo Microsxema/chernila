@@ -15,6 +15,7 @@ for lib in gtk4 gtk4-layer-shell-0; do
 done
 
 [ -f "$cfg/sway/config" ] || { echo "Нет $cfg/sway/config" >&2; exit 1; }
+# shellcheck disable=SC2016  # \$theme нужен буквально: это текст строки конфига, а не переменная
 grep -q '^set \$theme ' "$cfg/sway/config" || { echo "В sway/config нет строки 'set \$theme'" >&2; exit 1; }
 
 # копия делается один раз, чтобы повторный запуск не затёр исходные настройки
@@ -59,7 +60,7 @@ done
 sed "s|\$HOME/|$HOME/|g" "$src/waybar/config.jsonc" > "$cfg/waybar/config.jsonc"
 # замены значков трея — твои: существующий файл не трогаем
 [ -e "$cfg/waybar/chernila-tray.jsonc" ] || sed "s|\$HOME/|$HOME/|g" "$src/waybar/chernila-tray.jsonc" > "$cfg/waybar/chernila-tray.jsonc"
-cp -r "$src/themes/chernila-ink" "$cfg/sway/themes/"
+cp -R "$src/themes/chernila-ink" "$cfg/sway/themes/"
 rm -rf "$cfg/sway/themes/chernila-paper"  # светлый вариант из прежних версий
 part=desk-app.conf
 rm -rf "${cfg:?}/sway/chernila/desk-app"
