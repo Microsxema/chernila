@@ -16,21 +16,16 @@ import threading
 import time
 import uuid
 
+import journal
 import store as storage
 
-HERE = pathlib.Path(__file__).resolve().parent
-for folder in (HERE.parent / "sway", HERE.parent):  # из репозитория и после установки
-    if (folder / "projects.py").exists():
-        sys.path.insert(1, str(folder))
-        break
-
-import desk as widgets  # noqa: E402  — sway/desk.py: сигналы и проверки системы
-import panel  # noqa: E402
-import projects  # noqa: E402
-import servers  # noqa: E402
-import tasks  # noqa: E402
-import tunnels  # noqa: E402
-import workdata  # noqa: E402
+import controls
+import processes
+import projects
+import servers
+import signals
+import tunnels
+import workdata
 
 OLD = pathlib.Path.home() / ".config/chernila"
 FILES = ("projects.json", "servers.json", "tunnels.json", "work.json")
@@ -54,6 +49,7 @@ def adopt(root):
 
 
 def spawn(command):
+    journal.LOG.debug("запуск программы: %s", " ".join(map(str, command))[:200])
     subprocess.Popen(command, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
@@ -72,7 +68,7 @@ class System:
         adopt(self.root)
         self.lock = threading.RLock()
         self.errors = {}  # туннель -> почему не включился
-        self.sample = (tasks.processes(), time.monotonic())
+        self.sample = (processes.processes(), time.monotonic())
         self.hot = 0
 
     def call(self, method, args):
@@ -369,8 +365,8 @@ class System:
 
     def processes(self):
         before, when = self.sample
-        now, moment = tasks.processes(), time.monotonic()
-        groups = tasks.summarize(before, now, moment - when)
+        now, moment = processes.processes(), time.monotonic()
+        groups = processes.summarize(before, now, moment - when)
         if moment - when > 1:
             self.sample = (now, moment)
         with open("/proc/meminfo") as f:
@@ -386,16 +382,16 @@ class System:
 
     @staticmethod
     def _keep(name):
-        return name in tasks.KEEP or name.startswith("WebKit")  # WebKit — это сам стол
+        return name in processes.KEEP or name.startswith("WebKit")  # WebKit — это сам стол
 
     def end_process(self, name):
         if self._keep(name):
             raise storage.Problem("Эту программу удалить нельзя: без неё стол не работает")
-        now = tasks.processes()
+        now = processes.processes()
         pids = [pid for pid, (found, _, _) in now.items() if found == name]
         if not pids:
             raise storage.Problem("Уже завершено")
-        tasks.finish({"name": name, "pids": pids})
+        processes.finish({"name": name, "pids": pids})
 
     def monitor(self):
         program = "btop" if shutil.which("btop") else "htop"
@@ -408,29 +404,29 @@ class System:
                 return function()
             except (OSError, ValueError, IndexError):
                 return None
-        playing = panel.output("playerctl", "metadata", "--format", "{{title}}\n{{artist}}").split("\n")
-        return {"toggles": [{"name": name, "on": bool(read(state))} for name, state, _, _ in panel.TOGGLES],
+        playing = controls.output("playerctl", "metadata", "--format", "{{title}}\n{{artist}}").split("\n")
+        return {"toggles": [{"name": name, "on": bool(read(state))} for name, state, _, _ in controls.TOGGLES],
                 "sliders": [{"name": name, "low": low, "value": read(value)}
-                            for name, low, value, _ in panel.SLIDERS],
+                            for name, low, value, _ in controls.SLIDERS],
                 "music": (playing + [""])[:2],
-                "launchers": [name for name, _ in panel.launchers()]}
+                "launchers": [name for name, _ in controls.launchers()]}
 
     def control_toggle(self, name, on):
-        for title, _, turn_on, turn_off in panel.TOGGLES:
+        for title, _, turn_on, turn_off in controls.TOGGLES:
             if title == name:
-                panel.run(*(turn_on if on else turn_off))
+                controls.run(*(turn_on if on else turn_off))
 
     def control_slide(self, name, value):
-        for title, low, _, write in panel.SLIDERS:
+        for title, low, _, write in controls.SLIDERS:
             if title == name:
                 write(max(low, min(100, int(value))))
 
     def media(self, action):
         if action in ("previous", "play-pause", "next"):
-            panel.run("playerctl", action)
+            controls.run("playerctl", action)
 
     def launch(self, name):
-        for title, start in panel.launchers():
+        for title, start in controls.launchers():
             if title == name:
                 start()
 
@@ -457,8 +453,10 @@ class System:
         path.parent.mkdir(parents=True, exist_ok=True)
         text = "// chernila: замены значков в трее, файл переписывает «Рабочий стол» (Настройки → Значки в панели)\n"
         path.write_text(text + json.dumps({"tray": {"icons": icons}}, ensure_ascii=False, indent=4) + "\n", encoding="utf-8")
+        journal.LOG.info("значки трея записаны: %d замен", len(icons))
         if self._bar_included():
             subprocess.run(["pkill", "-SIGUSR2", "-x", "waybar"], capture_output=True)  # waybar перечитывает конфиг
+            journal.LOG.debug("waybar просили перечитать конфиг")
 
     def _bar_included(self):
         try:
@@ -470,7 +468,8 @@ class System:
     def _bus(*args):
         try:
             return subprocess.run(["busctl", "--user", *args], capture_output=True, text=True, timeout=3).stdout
-        except (OSError, subprocess.SubprocessError):
+        except (OSError, subprocess.SubprocessError) as error:
+            journal.LOG.warning("busctl %s: %r", " ".join(args[:2]), error)
             return ""
 
     def _bar_live(self):
@@ -536,7 +535,8 @@ class System:
             out = subprocess.run(["makoctl", command, "-j"], capture_output=True, text=True, timeout=3).stdout
             found = json.loads(out)
             return found if isinstance(found, list) else []
-        except (OSError, ValueError, subprocess.SubprocessError):
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            journal.LOG.warning("makoctl %s: %r", command, error)
             return []
 
     def _tray_read(self):
@@ -588,14 +588,14 @@ class System:
     def signals(self, board):
         """board — дела всех пространств; возвращает [{level, key, title, why, kind, data}]."""
         now = datetime.datetime.now()
-        state = widgets.read_system()
+        state = signals.read_system()
         self.hot = self.hot + 1 if (state["temp"] or 0) >= 85 else 0
         state["hot"] = self.hot >= 6
         state["work"] = workdata.load()
         # у дела без часа срок — конец дня
         dated = [dict(t, due=t["due"] if "T" in t["due"] else t["due"] + "T23:59") for t in board if t["due"]]
         found = []
-        for level, key, title, why, (kind, data) in widgets.signals(dated, state, now):
+        for level, key, title, why, (kind, data) in signals.signals(dated, state, now):
             item = {"level": level, "key": key, "title": title, "why": why, "kind": kind}
             if kind == "task":
                 item["data"] = {"space": data.get("space"), "id": data["id"]}

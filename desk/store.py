@@ -7,7 +7,10 @@ import pathlib
 import re
 import shutil
 import subprocess
+import time
 import uuid
+
+import journal
 
 # колонки по умолчанию; «done» — законченное, она есть всегда
 COLUMNS = ({"id": "todo", "name": "к выполнению"}, {"id": "doing", "name": "в работе"}, {"id": "done", "name": "выполнено"})
@@ -138,11 +141,11 @@ def settings():
         pass
     return {**found, "notify": found.get("notify") is not False,
             "zoom": found["zoom"] if found.get("zoom") in ZOOMS else 1.0,
-            "stream": found.get("stream") is True}
+            "stream": found.get("stream") is True, "debug": found.get("debug") is True}
 
 
 def save_setting(key, value):
-    if (key, type(value)) not in (("data", str), ("notify", bool), ("stream", bool), ("zoom", float), ("zoom", int)):
+    if (key, type(value)) not in (("data", str), ("notify", bool), ("stream", bool), ("debug", bool), ("zoom", float), ("zoom", int)):
         raise Problem("Неизвестная настройка")
     config = config_file()
     config.parent.mkdir(parents=True, exist_ok=True)
@@ -212,6 +215,7 @@ class Store:
         text = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False, indent=1) + "\n"
         tmp.write_text(text, encoding="utf-8")
         os.replace(tmp, path)
+        journal.LOG.debug("запись %s, %d байт", path.name, len(text))
 
     def _space_dir(self, space):
         if not any(s["id"] == space for s in self.spaces()):
@@ -643,13 +647,21 @@ class Store:
 def git(root, *args, check=True, env=None):
     env = dict(env or os.environ, GIT_TERMINAL_PROMPT="0", LC_ALL="C")
     env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes -o ConnectTimeout=10")
+    started = time.perf_counter()
     try:
         done = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True,
                               env=env, timeout=90, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
+        journal.LOG.error("git %s: нет ответа за 90 с", " ".join(args[:2]))
         raise Problem("git не ответил за 90 секунд") from None
-    except OSError:
+    except OSError as error:
+        journal.LOG.error("git не запустился: %s", error)
         raise Problem("Не найден git") from None
+    ms = (time.perf_counter() - started) * 1000
+    journal.LOG.debug("git %s → код %d, %.0f мс", " ".join(args[:3]), done.returncode, ms)
+    if done.returncode:
+        journal.LOG.log(30 if check else 10, "git %s → код %d: %s", " ".join(args[:3]), done.returncode,
+                        (done.stderr or done.stdout).strip()[-300:])
     if check and done.returncode:
         raise Problem((done.stderr or done.stdout).strip()[-400:] or "git вернул ошибку")
     return done

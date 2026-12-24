@@ -121,6 +121,6 @@ setInterval(refreshAlerts, 10000);
 setInterval(refreshTray, 5000);
 // страницы из js/pages регистрируются после этого файла, поэтому первая загрузка — когда разобраны все скрипты
 document.addEventListener('DOMContentLoaded', () => {
-  call('settings').then(found => { prefs = found; setStream(found.stream, false); }).catch(() => {});
+  call('settings').then(found => { prefs = found; debugOn = found.debug; setStream(found.stream, false); }).catch(() => {});
   load().then(() => { tick(); refreshAlerts(); refreshTray(); }).catch(fail);
 });

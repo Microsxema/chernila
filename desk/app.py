@@ -36,6 +36,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell, WebKit2
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
+import journal  # noqa: E402
 import store as storage  # noqa: E402
 import system  # noqa: E402
 
@@ -97,6 +98,8 @@ class Desk:
         self.view.set_background_color(Gdk.RGBA(0.11, 0.106, 0.102, 1))
         self.view.connect("context-menu", lambda *_: True)
         self.view.connect("decide-policy", self.policy)
+        self.view.connect("web-process-terminated", lambda _v, why: journal.LOG.error("веб-процесс завершился: %s", why.value_nick))
+        self.view.connect("load-failed", lambda _v, _e, uri, error: journal.LOG.error("не загрузилось %s: %s", uri, error.message) or False)
 
         self.window = Gtk.Window(title="Рабочий стол")
         if window_mode:
@@ -135,9 +138,11 @@ class Desk:
         if self.raised:
             self.view.grab_focus()
         self.script(f"window.desk && window.desk.raised({json.dumps(self.raised)})")
+        journal.LOG.info("стол %s", "поднят" if self.raised else "опущен")
         return True
 
     def reload(self):
+        journal.LOG.debug("сигнал: перечитать холст")
         self.script("window.desk && window.desk.reload()")
         return True
 
@@ -167,6 +172,7 @@ class Desk:
         return False
 
     def search(self):
+        journal.LOG.info("сигнал: поиск")
         if not self.raised:
             self.toggle()
         self.script("window.desk && window.desk.search()")
@@ -195,7 +201,9 @@ class Desk:
                 part = target.with_suffix(f".{os.getpid()}.{threading.get_ident()}.part")
                 pixbuf.savev(str(part), "png", [], [])
                 part.replace(target)   # целиком или никак: параллельный запрос не увидит половину файла
-            except GLib.Error:
+                journal.LOG.debug("миниатюра %d px: %s", size, relative)
+            except GLib.Error as error:
+                journal.LOG.warning("миниатюра %s не получилась: %s", relative, error.message)
                 return source   # не читается как картинка: отдаём как есть
         return target
 
@@ -253,13 +261,21 @@ class Desk:
             self.answer(number, method, args)
 
     def answer(self, number, method, args):
+        started = time.perf_counter()
         try:
             reply = {"ok": self.call(method, args)}
+            ms = (time.perf_counter() - started) * 1000
+            if method != "log":
+                if journal.debugging():
+                    journal.LOG.debug("запрос %s %s → %.0f мс, %s", method, journal.brief(args), ms, journal.size(reply["ok"]))
+                if ms > 500:
+                    journal.LOG.warning("медленный запрос %s: %.0f мс", method, ms)
         except storage.Problem as error:
             reply = {"error": str(error)}
+            journal.LOG.warning("запрос %s %s → отказ: %s", method, journal.brief(args) if journal.debugging() else "", error)
         except Exception as error:  # интерфейс не должен зависать без ответа
-            print(f"{method}: {error!r}", file=sys.stderr)
-            reply = {"error": "Не получилось: " + type(error).__name__}
+            journal.LOG.exception("запрос %s %s → сбой", method, journal.brief(args))
+            reply = {"error": "Не получилось: " + type(error).__name__ + " (подробности в журнале: Настройки → Отладка)"}
         self.script(f"window.deskReply({int(number)}, {json.dumps(reply, ensure_ascii=False)})")
 
     def call(self, method, args):
@@ -270,6 +286,18 @@ class Desk:
                 space = spaces[0]["id"]
             runtime("space").write_text(space)  # сюда лягут снимки по Super+Print
             return self.store.state(space)
+        if method == "log":
+            journal.write(args.get("level", "info"), "ui", args.get("text", ""))
+            return None
+        if method == "log_read":
+            return journal.read(args.get("lines", 300), args.get("level", "debug"), args.get("query", ""))
+        if method == "log_copy":
+            text = journal.read(args.get("lines", 300), args.get("level", "debug"), args.get("query", ""))["text"]
+            subprocess.run(["wl-copy"], input=text, text=True, timeout=5, check=False)
+            return len(text.splitlines())
+        if method == "log_clear":
+            journal.clear()
+            return None
         if method in STORE_CALLS:
             result = getattr(self.store, method)(**args)
             if method in ("add_wish", "update_wish") and args.get("image"):
@@ -283,9 +311,13 @@ class Desk:
             return dict(storage.settings(), colors=storage.COLORS, zooms=storage.ZOOMS)
         if method == "set_setting":
             key, value = args.get("key"), args.get("value")
-            if key not in ("notify", "zoom", "stream"):
+            if key not in ("notify", "zoom", "stream", "debug"):
                 raise storage.Problem("Неизвестная настройка")
             storage.save_setting(key, value)
+            if key == "debug":
+                journal.set_debug(bool(value))
+            else:
+                journal.LOG.info("настройка %s = %s", key, value)
             self.view.set_zoom_level(storage.settings()["zoom"])
             return None
         if method == "set_folder":
@@ -371,6 +403,11 @@ def main():
     parser.add_argument("--test", help=argparse.SUPPRESS)
     options = parser.parse_args()
     root = storage.data_root()
+    journal.setup(storage.settings()["debug"])
+    journal.LOG.info("запуск: pid %d, данные %s, окно=%s, GPU-проба=%s, WebKit %d.%d.%d, DMABUF-вывод %s", os.getpid(), root,
+                     options.window, os.environ.get("CHERNILA_GPU") == "1", WebKit2.get_major_version(),
+                     WebKit2.get_minor_version(), WebKit2.get_micro_version(),
+                     "выключен" if os.environ.get("WEBKIT_DISABLE_DMABUF_RENDERER") else "включён")
     signal.signal(signal.SIGINT, signal.SIG_DFL)
     if options.shot:
         return shot(root)
@@ -390,6 +427,7 @@ def main():
         lock.write(str(os.getpid()))
         lock.flush()
     Gtk.main()
+    journal.LOG.info("остановка")
 
 
 if __name__ == "__main__":

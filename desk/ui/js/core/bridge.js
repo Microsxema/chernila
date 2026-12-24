@@ -36,7 +36,7 @@ function toast(text, bad) {
   clearTimeout(box.timer);
   box.timer = setTimeout(() => { box.hidden = true; }, bad ? 7000 : 3000);
 }
-const fail = error => toast(error.message, true);
+const fail = error => { toast(error.message, true); logToFile('warn', 'показано пользователю: ' + error.message); };
 
 // h('div.cls', {onclick}, ребёнок, ...) — текст всегда вставляется как текст, не как разметка
 function h(tag, props, ...children) {

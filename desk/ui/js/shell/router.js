@@ -5,13 +5,15 @@ const PAGES = {overview: canvas, tasks: tasksPage, notes: notesPage, wish: wishP
 const TITLES = {wish: 'Вишлист', settings: 'Настройки', system: 'Система', search: 'Поиск'};
 const TABS = [['overview', 'Обзор'], ['tasks', 'Задачи'], ['notes', 'Заметки'],
   ['projects', 'Проекты'], ['servers', 'Сервера'], ['work', 'Часы и счета'], ['debts', 'Долги']];
-function show(name) { flush(); page = name; editing = false; render(); }
+function show(name) { flush(); logDebug('переход: ' + name); page = name; editing = false; render(); }
 function renderPage() {
   const places = ['#canvas', '#page > .scroll'].map(s => [s, $(s)?.scrollLeft, $(s)?.scrollTop]);
   if (page !== 'tasks') editingColumns = false;
   if (page !== 'overview') $('#quick .tools')?.remove();
   document.body.dataset.view = page;
+  const began = performance.now();
   $('#page').replaceChildren(PAGES[page]());
+  if (debugOn) logDebug(`страница ${page} построена за ${Math.round(performance.now() - began)} мс`);
   for (const [selector, left, top] of places) if ($(selector)) [$(selector).scrollLeft, $(selector).scrollTop] = [left || 0, top || 0];
 }
 function render() {

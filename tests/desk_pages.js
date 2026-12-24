@@ -282,6 +282,23 @@
     await shot('32-bar-icons');
     press('сбросить', '[data-icon="DemoApp"]');
     await until('замена снята', () => !$('[data-icon="DemoApp"]'));
+    // отладка и журнал: включение пишет подробности, запрос интерфейса виден в журнале
+    press('Отладка', '#tabs');
+    await until('вкладка отладки', () => [...document.querySelectorAll('h4')].some(x => x.textContent === 'отладка и журнал'));
+    const debugBox = $('.debugpage input[type=checkbox]');
+    if (!debugBox.checked) debugBox.click();
+    await until('отладка включена', () => $('.debugpage input[type=checkbox]').checked);
+    await api.call('tag_rename', {old: 'журнал-проба', new: 'журнал-проба2'});
+    press('обновить');
+    await until('запрос в журнале', () => $('.log')?.textContent.includes('запрос tag_rename') && $('.log').textContent.includes('журнал-проба'));
+    await until('запуск в журнале', () => $('.log').textContent.includes('режим отладки включён'));
+    const queryBox = $('.debugpage input[placeholder="поиск по журналу"]');
+    queryBox.value = 'tag_rename';
+    queryBox.dispatchEvent(new Event('input'));
+    await until('поиск по журналу', () => $('.log').textContent.includes('tag_rename') && !$('.log').textContent.includes('режим отладки включён'));
+    await shot('35-debug');
+    $('.debugpage input[type=checkbox]').click();
+    await until('отладка выключена', () => !$('.debugpage input[type=checkbox]').checked);
     press('Поведение', '#tabs');
     await until('поведение', () => $('.look input[type=checkbox]'));
     press('115%');

@@ -10,32 +10,14 @@ import unittest
 HOME = tempfile.mkdtemp()
 os.environ["HOME"] = HOME
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "sway"))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "desk"))
 
-import agenda  # noqa: E402
-import desk  # noqa: E402
 import projects  # noqa: E402
 import servers  # noqa: E402
+import signals  # noqa: E402
 import workdata  # noqa: E402
 
 NOW = dt.datetime(2026, 12, 19, 12, 0)
-
-
-class Tasks(unittest.TestCase):
-    def test_parse(self):
-        self.assertEqual(desk.parse_task("отчёт #Работа 25.12 10:00", NOW),
-                         {"title": "отчёт", "tags": ["работа"], "due": "2026-12-25T10:00"})
-        self.assertEqual(desk.parse_task("код 99:99", NOW)["due"], "")
-
-    def test_calendar(self):
-        self.assertEqual(agenda.on_day("подарки", dt.date(2026, 12, 31), NOW)["due"], "2026-12-31T23:59")
-        self.assertEqual(agenda.marked([{"due": "2026-12-25T10:00", "column": "todo"},
-                                        {"due": "2026-12-26T10:00", "column": "done"}], 2026, 12), {25})
-
-    def test_save_load(self):
-        task = dict(desk.parse_task("дело #a", NOW), id="1", column="todo", sheet="Покупки")
-        desk.save_board([task])
-        self.assertEqual(desk.load_board(), [task])
 
 
 class Work(unittest.TestCase):
@@ -67,26 +49,17 @@ class Work(unittest.TestCase):
         workdata.start(data, client, "", NOW - dt.timedelta(hours=5))
         data["invoices"].append({"id": "b", "client": client["id"], "date": "2026-12-01", "sum": 1,
                                  "currency": "₽", "paid": ""})
-        keys = [s[1].split(":")[0] for s in desk.signals([], {"work": data}, NOW)]
+        keys = [s[1].split(":")[0] for s in signals.signals([], {"work": data}, NOW)]
         self.assertEqual(sorted(keys), ["bill", "timer"])
 
 
-class Ecosystem(unittest.TestCase):
-    def test_tag_finds_everything(self):
+class Projects(unittest.TestCase):
+    def test_tag(self):
         folder = pathlib.Path(HOME, "shop")
         folder.mkdir()
         items = []
         self.assertEqual(projects.add(items, str(folder), "магазин #ромашка"), "")
         self.assertEqual(projects.load()[0]["tags"], ["ромашка"])
-        data = workdata.empty()
-        workdata.add_client(data, "Ромашка 2000")
-        workdata.save(data)
-        (desk.NOTES / "Ромашка").mkdir(parents=True, exist_ok=True)
-        (desk.NOTES / "Ромашка" / "доступы.md").write_text("vpn", encoding="utf-8")
-        (desk.NOTES / "stickers.json").write_text(json.dumps([{"text": "макет", "sheet": "Ромашка"}]))
-        task = dict(desk.parse_task("корзина #ромашка", NOW), id="1", column="todo", sheet="")
-        kinds = {hit[0] for hit in desk.search("#ромашка", [task])}
-        self.assertEqual(kinds, {"task", "client", "project", "sticker", "note"})
 
 
 class Servers(unittest.TestCase):
