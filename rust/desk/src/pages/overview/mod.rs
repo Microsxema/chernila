@@ -398,18 +398,27 @@ fn head_button(text: &str, tip: &str) -> gtk4::Button {
     b
 }
 
-/// Перетаскивание с порогом в 5 пикселей: короткий щелчок ничего не двигает.
-fn dragger(widget: &impl IsA<Widget>, begin: impl Fn() + 'static, update: impl Fn(f64, f64) + 'static, end: impl Fn(bool) + 'static) {
+/// Перенос и растяжение с порогом в 5 пикселей: короткий щелчок ничего не двигает. Смещение считается в координатах неподвижного холста `stable`: виджет под жестом
+/// сам едет за курсором, и в его собственных координатах смещение дрожало бы.
+fn dragger(widget: &impl IsA<Widget>, stable: &impl IsA<Widget>, begin: impl Fn() + 'static, update: impl Fn(f64, f64) + 'static, end: impl Fn(bool) + 'static) {
     let g = GestureDrag::new();
     g.set_button(1);
     let moved = Rc::new(Cell::new(false));
-    let m = moved.clone();
-    g.connect_drag_begin(move |_, _, _| {
+    let origin = Rc::new(Cell::new((0.0f64, 0.0f64, 0.0f64, 0.0f64))); // начало в координатах виджета и холста
+    let (w, st) = (widget.as_ref().clone(), stable.as_ref().clone());
+    let at = move |x: f64, y: f64| w.compute_point(&st, &gtk4::graphene::Point::new(x as f32, y as f32)).map_or((x, y), |p| (p.x() as f64, p.y() as f64));
+    let (m, o, a) = (moved.clone(), origin.clone(), at.clone());
+    g.connect_drag_begin(move |_, x, y| {
         m.set(false);
+        let (sx, sy) = a(x, y);
+        o.set((x, y, sx, sy));
         begin();
     });
-    let m = moved.clone();
+    let (m, o) = (moved.clone(), origin);
     g.connect_drag_update(move |_, dx, dy| {
+        let (x, y, sx, sy) = o.get();
+        let (cx, cy) = at(x + dx, y + dy);
+        let (dx, dy) = (cx - sx, cy - sy);
         if !m.get() && dx.hypot(dy) < 5.0 {
             return;
         }
@@ -639,7 +648,7 @@ fn add_card(cv: &Rc<Cv>, fixed: &Fixed, spec: &Spec) {
     let (w1, c1, s1, f1) = (weak.clone(), cd.clone(), start.clone(), fixed.clone());
     let (w2, c2, s2, f2) = (weak.clone(), cd.clone(), start.clone(), fixed.clone());
     let (w3, c3, app3) = (weak.clone(), cd.clone(), app.clone());
-    dragger(&head, move || {
+    dragger(&head, fixed, move || {
         s1.set([c1.b.get()[0], c1.b.get()[1]]);
         if w1.upgrade().is_some() {
             c1.w.insert_before(&f1, None::<&Widget>);
@@ -669,7 +678,7 @@ fn add_card(cv: &Rc<Cv>, fixed: &Fixed, spec: &Spec) {
     let (w1, c1, s1) = (weak.clone(), cd.clone(), size0.clone());
     let (w2, c2, s2) = (weak.clone(), cd.clone(), size0.clone());
     let (w3, c3, app3) = (weak, cd, app.clone());
-    dragger(&g, move || {
+    dragger(&g, fixed, move || {
         if w1.upgrade().is_some() {
             s1.set([c1.b.get()[2], c1.b.get()[3]]);
         }
@@ -779,7 +788,7 @@ fn add_zone_widget(cv: &Rc<Cv>, fixed: &Fixed, z: &ZoneD) {
     let (w1, z1, st1) = (weak.clone(), zn.clone(), state.clone());
     let (w2, z2, st2, f2) = (weak.clone(), zn.clone(), state.clone(), fixed.clone());
     let (w3, z3, st3, app3) = (weak, zn.clone(), state, app.clone());
-    dragger(&head, move || {
+    dragger(&head, fixed, move || {
         let Some(cv) = w1.upgrade() else { return };
         let carried = if z1.folded { vec![] } else { cv.inside(&z1.b.get()).into_iter().map(|c| { let b = c.b.get(); (c, b) }).collect() };
         *st1.borrow_mut() = (z1.b.get(), carried);
@@ -833,7 +842,7 @@ fn add_zone_widget(cv: &Rc<Cv>, fixed: &Fixed, z: &ZoneD) {
         let (w1, z1, s1) = (Rc::downgrade(cv), zn.clone(), size0.clone());
         let (z2, s2) = (zn.clone(), size0);
         let (w3, z3, app3) = (Rc::downgrade(cv), zn, app.clone());
-        dragger(&g, move || {
+        dragger(&g, fixed, move || {
             if w1.upgrade().is_some() {
                 s1.set([z1.b.get()[2], z1.b.get()[3]]);
             }
