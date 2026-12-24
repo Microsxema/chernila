@@ -677,17 +677,38 @@ fn add_card(cv: &Rc<Cv>, fixed: &Fixed, spec: &Spec) {
     fixed.put(&ov, spec.b[0] as f64, spec.b[1] as f64);
     cv.cards.borrow_mut().push(cd.clone());
 
-    // перенос за заголовок
+    // перенос за заголовок: карточка плавно догоняет цель, а не прыгает, когда отпускает препятствие
     let start = Rc::new(Cell::new([0, 0]));
+    let goal = Rc::new(Cell::new([0, 0]));
+    let tick: Rc<RefCell<Option<gtk4::TickCallbackId>>> = Rc::new(RefCell::new(None));
     let weak: Weak<Cv> = Rc::downgrade(cv);
-    let (w1, c1, s1, f1) = (weak.clone(), cd.clone(), start.clone(), fixed.clone());
-    let (w2, c2, s2, f2) = (weak.clone(), cd.clone(), start.clone(), fixed.clone());
-    let (w3, c3, app3) = (weak.clone(), cd.clone(), app.clone());
+    let (w1, c1, s1, f1, g1, t1) = (weak.clone(), cd.clone(), start.clone(), fixed.clone(), goal.clone(), tick.clone());
+    let (w2, c2, s2, f2, g2) = (weak.clone(), cd.clone(), start.clone(), fixed.clone(), goal.clone());
+    let (w3, c3, app3, f3, g3, t3) = (weak.clone(), cd.clone(), app.clone(), fixed.clone(), goal, tick);
     dragger(&head, fixed, move || {
-        s1.set([c1.b.get()[0], c1.b.get()[1]]);
+        let b = c1.b.get();
+        s1.set([b[0], b[1]]);
+        g1.set([b[0], b[1]]);
         if w1.upgrade().is_some() {
             c1.w.insert_before(&f1, None::<&Widget>);
         }
+        let (c, f, g, w) = (c1.clone(), f1.clone(), g1.clone(), w1.clone());
+        if let Some(old) = t1.borrow_mut().take() {
+            old.remove();
+        }
+        *t1.borrow_mut() = Some(c1.w.add_tick_callback(move |_, _| {
+            let (b, to) = (c.b.get(), g.get());
+            let ease = |d: i32| if d.abs() <= 2 { d } else { (d as f64 * 0.45).round() as i32 };
+            let (nx, ny) = (b[0] + ease(to[0] - b[0]), b[1] + ease(to[1] - b[1]));
+            if [nx, ny] != [b[0], b[1]] {
+                c.b.set([nx, ny, b[2], b[3]]);
+                f.move_(&c.w, nx as f64, ny as f64);
+                if let Some(cv) = w.upgrade() {
+                    cv.mark_zone(Some(c.b.get()));
+                }
+            }
+            glib::ControlFlow::Continue
+        }));
     }, move |dx, dy| {
         let Some(cv) = w2.upgrade() else { return };
         let b = c2.b.get();
@@ -696,12 +717,18 @@ fn add_card(cv: &Rc<Cv>, fixed: &Fixed, spec: &Spec) {
         let s = s2.get();
         let right = (cv.width - 16 - b[2]).max(0);
         let low = (view_top(&f2) + cv.height - 16 - b[3]).max(s[1]).max(0);
-        let p = slide(&ok, [b[0], b[1]], [(s[0] + dx as i32).clamp(0, right), (s[1] + dy as i32).clamp(0, low)]);
-        c2.b.set([p[0], p[1], b[2], b[3]]);
-        f2.move_(&c2.w, p[0] as f64, p[1] as f64);
-        cv.mark_zone(Some(c2.b.get()));
+        g2.set(slide(&ok, [b[0], b[1]], [(s[0] + dx as i32).clamp(0, right), (s[1] + dy as i32).clamp(0, low)]));
     }, move |moved| {
+        if let Some(t) = t3.borrow_mut().take() {
+            t.remove();
+        }
         let Some(cv) = w3.upgrade() else { return };
+        // в конце карточка встаёт ровно в цель
+        let (b, to) = (c3.b.get(), g3.get());
+        if moved && [b[0], b[1]] != to {
+            c3.b.set([to[0], to[1], b[2], b[3]]);
+            f3.move_(&c3.w, to[0] as f64, to[1] as f64);
+        }
         cv.mark_zone(None);
         if moved {
             save_place(&app3, &c3.id, Some(c3.b.get()));
