@@ -172,7 +172,13 @@ fn watch_sway(desk: std::rc::Rc<app::App>) {
         while let Ok(line) = rx.recv().await {
             let Ok(event) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
             let change = event["change"].as_str().unwrap_or("");
-            if (event.get("current").is_some() && change == "focus") || change == "new" || (change == "focus" && desk.raised_at.get().elapsed() > Duration::from_secs(1)) {
+            let on_workspace = event.get("current").is_some();
+            let switched = on_workspace && change == "focus" && event["current"]["name"] != event["old"]["name"];
+            let other_window = !on_workspace && change == "focus" && desk.raised_at.get().elapsed() > Duration::from_secs(1);
+            if switched || change == "new" || other_window {
+                if desk.raised.get() {
+                    log::info!("стол опущен событием sway: {} {}", if event.get("current").is_some() { "рабочее место" } else { "окно" }, change);
+                }
                 desk.lower();
             }
         }
