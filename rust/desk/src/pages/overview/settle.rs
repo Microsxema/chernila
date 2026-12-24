@@ -1,4 +1,9 @@
-//! Расстановка при загрузке: что куда ложится и что сохраняется.
+//! Расстановка при загрузке: что куда ложится и что нужно сохранить.
+//!
+//! `plan` ничего не пишет на диск: она двигает карточки и зоны в `Lay` и возвращает, что изменилось.
+//! Запись делает `settle`. Так расстановку можно проверять тестами без окна.
+
+use std::collections::BTreeSet;
 
 use super::*;
 
@@ -25,17 +30,77 @@ pub(super) fn save_zone(app: &Rc<App>, id: &str, b: B) {
     });
 }
 
+/// Что сдвинула расстановка: номера карточек и зон в `Lay`.
+#[derive(Default)]
+pub(super) struct Moves {
+    cards: BTreeSet<usize>,
+    zones: BTreeSet<usize>,
+}
+
+impl Lay {
+    fn saved_at(&self, i: usize) -> bool {
+        matches!(self.saved.get(&self.specs[i].id), Some(Some(_)))
+    }
+
+    /// Карточка, которую человек уже ставил сам, запоминает новое место; остальные просто занимают его.
+    fn move_card(&mut self, i: usize, b: B, moves: &mut Moves) {
+        if b == self.specs[i].b {
+            return;
+        }
+        self.specs[i].b = b;
+        if self.saved_at(i) {
+            let id = self.specs[i].id.clone();
+            self.saved.insert(id, Some(b));
+            moves.cards.insert(i);
+        }
+    }
+
+    fn move_zone(&mut self, zi: usize, b: B, moves: &mut Moves) {
+        if b != self.zones[zi].b {
+            self.zones[zi].b = b;
+            moves.zones.insert(zi);
+        }
+    }
+
+    /// Поставленные человеком карточки, чей центр лежит в зоне.
+    fn members_of(&self, zi: usize) -> Vec<usize> {
+        (0..self.specs.len()).filter(|&i| self.saved_at(i) && in_zone_box(&self.zones[zi], &self.specs[i].b)).collect()
+    }
+}
+
 /// Карточки вне зон не налезают друг на друга и не уходят за край; зона с карточками уезжает вниз, если на неё налезли.
 pub(super) fn settle(app: &Rc<App>, lay: &mut Lay, width: i32) {
+    let moves = plan(lay, width);
+    for &i in &moves.cards {
+        save_place(app, &lay.specs[i].id, Some(lay.specs[i].b));
+    }
+    for &zi in &moves.zones {
+        save_zone(app, &lay.zones[zi].id, lay.zones[zi].b);
+    }
+}
+
+pub(super) fn plan(lay: &mut Lay, width: i32) -> Moves {
     for c in &mut lay.specs {
         if let Some(Some(b)) = lay.saved.get(&c.id) {
             c.b = *b;
         }
     }
     let width = width.max(720);
-    let hidden = |lay: &Lay, id: &str| lay.saved.get(id) == Some(&None);
+    let mut moves = Moves::default();
+    let kept = settle_free(lay, width, &mut moves);
+    let mut order: Vec<usize> = (0..lay.zones.len()).filter(|&i| !lay.zones[i].folded).collect();
+    order.sort_by_key(|&i| lay.zones[i].b[1]);
+    let mut zone_rects: Vec<B> = Vec::new();
+    for zi in order {
+        settle_zone(lay, zi, width, &kept, &mut zone_rects, &mut moves);
+    }
+    moves
+}
+
+/// Карточки вне зон: влезают в ширину, не налезают друг на друга. Возвращает занятые ими места.
+fn settle_free(lay: &mut Lay, width: i32, moves: &mut Moves) -> Vec<B> {
     let mut free: Vec<usize> = (0..lay.specs.len())
-        .filter(|&i| !hidden(lay, &lay.specs[i].id) && !lay.zones.iter().any(|z| !z.folded && in_zone_box(z, &lay.specs[i].b)))
+        .filter(|&i| lay.saved.get(&lay.specs[i].id) != Some(&None) && !lay.zones.iter().any(|z| !z.folded && in_zone_box(z, &lay.specs[i].b)))
         .collect();
     free.sort_by_key(|&i| std::cmp::Reverse(lay.specs[i].b[2] * lay.specs[i].b[3]));
     let mut kept: Vec<B> = Vec::new();
@@ -49,87 +114,141 @@ pub(super) fn settle(app: &Rc<App>, lay: &mut Lay, width: i32) {
                 b = [p[0], p[1], w, tall];
             }
         }
-        if b != lay.specs[i].b {
-            lay.specs[i].b = b;
-            let id = lay.specs[i].id.clone();
-            if matches!(lay.saved.get(&id), Some(Some(_))) {
-                lay.saved.insert(id.clone(), Some(b));
-                save_place(app, &id, Some(b));
-            }
-        }
+        lay.move_card(i, b, moves);
         kept.push(lay.specs[i].b);
     }
-    let mut zone_rects: Vec<B> = Vec::new();
-    let mut order: Vec<usize> = (0..lay.zones.len()).filter(|&i| !lay.zones[i].folded).collect();
-    order.sort_by_key(|&i| lay.zones[i].b[1]);
-    for zi in order {
-        let [zx, zy, zw, zh] = lay.zones[zi].b;
-        let members: Vec<usize> = (0..lay.specs.len())
-            .filter(|&i| matches!(lay.saved.get(&lay.specs[i].id), Some(Some(_))) && in_zone_box(&lay.zones[zi], &lay.specs[i].b))
-            .collect();
-        // зона не уходит за правый край окна: вместе с карточками возвращается внутрь
-        let zx = {
-            let maxx = (width - 16 - zw).max(0);
-            if zx > maxx {
-                let d = maxx - zx;
-                lay.zones[zi].b[0] = maxx;
-                save_zone(app, &lay.zones[zi].id.clone(), lay.zones[zi].b);
-                for &m in &members {
-                    lay.specs[m].b[0] += d;
-                    let (id, b) = (lay.specs[m].id.clone(), lay.specs[m].b);
-                    lay.saved.insert(id.clone(), Some(b));
-                    save_place(app, &id, Some(b));
-                }
-                maxx
-            } else {
-                zx
-            }
-        };
-        // внутри зоны карточки тоже не налезают друг на друга и не выходят за её ширину
-        let mut zh = zh;
-        let mut order = members.clone();
-        order.sort_by_key(|&i| (lay.specs[i].b[1], lay.specs[i].b[0]));
-        let mut placed: Vec<B> = Vec::new();
-        for i in order {
-            let [x, y, w, t] = lay.specs[i].b;
-            let w = w.min(zw - GAP * 2).max(120);
-            let mut b = [x.max(zx + GAP).min(zx + zw - GAP - w), y.max(zy + ZONE_HEAD), w, t];
-            while let Some(k) = placed.iter().find(|k| near(&b, k)) {
-                b[1] = k[1] + k[3] + GAP;
-            }
-            placed.push(b);
-            if b != lay.specs[i].b {
-                lay.specs[i].b = b;
-                let id = lay.specs[i].id.clone();
-                lay.saved.insert(id.clone(), Some(b));
-                save_place(app, &id, Some(b));
-            }
-            zh = zh.max(b[1] + b[3] + GAP - zy);
+    kept
+}
+
+fn settle_zone(lay: &mut Lay, zi: usize, width: i32, kept: &[B], zone_rects: &mut Vec<B>, moves: &mut Moves) {
+    let members = lay.members_of(zi);
+    pull_inside(lay, zi, &members, width, moves);
+    stack_members(lay, zi, &members, moves);
+    clear_of_blockers(lay, zi, &members, kept, zone_rects, moves);
+    zone_rects.push(lay.zones[zi].b);
+}
+
+/// Зона не уходит за правый край окна: вместе с карточками возвращается внутрь.
+fn pull_inside(lay: &mut Lay, zi: usize, members: &[usize], width: i32, moves: &mut Moves) {
+    let [zx, zy, zw, zh] = lay.zones[zi].b;
+    let maxx = (width - 16 - zw).max(0);
+    if zx <= maxx {
+        return;
+    }
+    let d = maxx - zx;
+    lay.move_zone(zi, [maxx, zy, zw, zh], moves);
+    for &m in members {
+        let b = lay.specs[m].b;
+        lay.move_card(m, [b[0] + d, b[1], b[2], b[3]], moves);
+    }
+}
+
+/// Внутри зоны карточки тоже не налезают друг на друга, не лезут на шапку и не выходят за её ширину; зона растёт под них.
+fn stack_members(lay: &mut Lay, zi: usize, members: &[usize], moves: &mut Moves) {
+    let [zx, zy, zw, zh] = lay.zones[zi].b;
+    let mut grown = zh;
+    let mut order = members.to_vec();
+    order.sort_by_key(|&i| (lay.specs[i].b[1], lay.specs[i].b[0]));
+    let mut placed: Vec<B> = Vec::new();
+    for i in order {
+        let [x, y, w, t] = lay.specs[i].b;
+        let w = w.min(zw - GAP * 2).max(120);
+        let mut b = [x.max(zx + GAP).min(zx + zw - GAP - w), y.max(zy + ZONE_HEAD), w, t];
+        while let Some(k) = placed.iter().find(|k| near(&b, k)) {
+            b[1] = k[1] + k[3] + GAP;
         }
-        if zh != lay.zones[zi].b[3] {
-            lay.zones[zi].b[3] = zh;
-            save_zone(app, &lay.zones[zi].id.clone(), lay.zones[zi].b);
+        placed.push(b);
+        lay.move_card(i, b, moves);
+        grown = grown.max(b[1] + b[3] + GAP - zy);
+    }
+    lay.move_zone(zi, [zx, zy, zw, grown], moves);
+}
+
+/// Если на зону налезли чужие карточки или другая зона, она вместе со своими карточками уезжает вниз.
+fn clear_of_blockers(lay: &mut Lay, zi: usize, members: &[usize], kept: &[B], zone_rects: &[B], moves: &mut Moves) {
+    let [zx, zy, zw, zh] = lay.zones[zi].b;
+    let member_boxes: Vec<B> = members.iter().map(|&i| lay.specs[i].b).collect();
+    let mut shift = 0;
+    for _ in 0..30 {
+        let rect = [zx, zy + shift, zw, zh];
+        let blockers: Vec<B> = kept.iter().filter(|k| !member_boxes.contains(k)).chain(zone_rects.iter()).filter(|k| near(&rect, k)).copied().collect();
+        if blockers.is_empty() {
+            break;
         }
-        let member_boxes: Vec<B> = members.iter().map(|&i| lay.specs[i].b).collect();
-        let mut shift = 0;
-        for _ in 0..30 {
-            let rect = [zx, zy + shift, zw, zh];
-            let blockers: Vec<B> = kept.iter().filter(|k| !member_boxes.contains(k)).chain(zone_rects.iter()).filter(|k| near(&rect, k)).copied().collect();
-            if blockers.is_empty() {
-                break;
+        shift = blockers.iter().map(|k| k[1] + k[3]).max().unwrap_or(0) + GAP - zy;
+    }
+    if shift == 0 {
+        return;
+    }
+    lay.move_zone(zi, [zx, zy + shift, zw, zh], moves);
+    for &m in members {
+        let b = lay.specs[m].b;
+        lay.move_card(m, [b[0], b[1] + shift, b[2], b[3]], moves);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn spec(id: &str, b: B) -> Spec {
+        Spec { id: id.into(), title: id.into(), color: String::new(), kind: Kind::Tasks, b }
+    }
+
+    fn zone(id: &str, b: B) -> ZoneD {
+        ZoneD { id: id.into(), b, folded: false, members: vec![], title: String::new(), tags: Value::Null }
+    }
+
+    fn lay(specs: Vec<Spec>, zones: Vec<ZoneD>) -> Lay {
+        let saved = specs.iter().map(|s| (s.id.clone(), Some(s.b))).collect();
+        Lay { specs, saved, zones }
+    }
+
+    #[test]
+    fn overlapping_cards_in_a_zone_are_stacked_below_the_header() {
+        let mut l = lay(vec![spec("a", [30, 256, 246, 180]), spec("b", [30, 294, 246, 220])], vec![zone("z", [16, 250, 274, 276])]);
+        let moves = plan(&mut l, 1600);
+        let (a, b) = (l.specs[0].b, l.specs[1].b);
+        assert!(a[1] >= 250 + ZONE_HEAD);
+        assert!(!near(&a, &b), "карточки в зоне налезают друг на друга: {a:?} {b:?}");
+        assert!(l.zones[0].b[3] >= b[1] + b[3] + GAP - 250, "зона не выросла под карточки");
+        assert!(moves.zones.contains(&0) && !moves.cards.is_empty());
+    }
+
+    #[test]
+    fn zone_past_the_right_edge_comes_back_with_its_cards() {
+        let mut l = lay(vec![spec("a", [1500, 300, 200, 150])], vec![zone("z", [1480, 250, 300, 300])]);
+        plan(&mut l, 1600);
+        assert!(l.zones[0].b[0] + l.zones[0].b[2] <= 1600 - 16);
+        let (z, c) = (l.zones[0].b, l.specs[0].b);
+        assert!(c[0] >= z[0] && c[0] + c[2] <= z[0] + z[2], "карточка осталась снаружи зоны: {z:?} {c:?}");
+    }
+
+    #[test]
+    fn free_cards_do_not_overlap_and_stay_in_the_window() {
+        let mut l = lay(vec![spec("a", [16, 16, 300, 200]), spec("b", [30, 30, 300, 200]), spec("c", [1580, 16, 300, 200])], vec![]);
+        plan(&mut l, 1600);
+        let boxes: Vec<B> = l.specs.iter().map(|s| s.b).collect();
+        for (i, p) in boxes.iter().enumerate() {
+            assert!(p[0] >= 0 && p[0] + p[2] <= 1600, "карточка {i} вышла за окно: {p:?}");
+            for q in &boxes[i + 1..] {
+                assert!(!near(p, q), "карточки налезают: {p:?} {q:?}");
             }
-            shift = blockers.iter().map(|k| k[1] + k[3]).max().unwrap_or(0) + GAP - zy;
         }
-        if shift != 0 {
-            lay.zones[zi].b = [zx, zy + shift, zw, zh];
-            save_zone(app, &lay.zones[zi].id.clone(), lay.zones[zi].b);
-            for &m in &members {
-                lay.specs[m].b[1] += shift;
-                let (id, b) = (lay.specs[m].id.clone(), lay.specs[m].b);
-                lay.saved.insert(id.clone(), Some(b));
-                save_place(app, &id, Some(b));
-            }
-        }
-        zone_rects.push([zx, lay.zones[zi].b[1], zw, zh]);
+    }
+
+    #[test]
+    fn zone_moves_down_when_a_free_card_sits_on_it() {
+        let mut l = lay(vec![spec("big", [16, 16, 600, 300]), spec("in", [30, 330, 200, 100])], vec![zone("z", [16, 300, 300, 200])]);
+        plan(&mut l, 1600);
+        assert!(l.zones[0].b[1] >= 16 + 300 + GAP, "зона не уехала из-под карточки: {:?}", l.zones[0].b);
+        assert!(l.specs[1].b[1] >= l.zones[0].b[1], "карточка зоны осталась на месте, зона уехала без неё");
+    }
+
+    #[test]
+    fn already_tidy_layout_changes_nothing() {
+        let mut l = lay(vec![spec("a", [16, 16, 300, 200]), spec("b", [340, 16, 300, 200])], vec![]);
+        let moves = plan(&mut l, 1600);
+        assert!(moves.cards.is_empty() && moves.zones.is_empty());
     }
 }
