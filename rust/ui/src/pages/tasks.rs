@@ -41,7 +41,7 @@ pub fn page(app: &Rc<App>) -> Widget {
     page.upcast()
 }
 
-fn board(app: &Rc<App>) -> Widget {
+pub(super) fn board(app: &Rc<App>) -> Widget {
     let edit = app.editing_columns.get();
     let data = app.data.borrow().clone();
     let columns = data["columns"].as_array().cloned().unwrap_or_default();

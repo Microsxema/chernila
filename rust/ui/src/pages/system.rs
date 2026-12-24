@@ -18,7 +18,7 @@ pub fn page(app: &Rc<App>) -> Widget {
     two.upcast()
 }
 
-fn size(v: f64) -> String {
+pub(super) fn size(v: f64) -> String {
     let gib = 2f64.powi(30);
     if v >= gib { format!("{:.1} ГБ", v / gib) } else { format!("{} МБ", (v / 2f64.powi(20)).round()) }
 }

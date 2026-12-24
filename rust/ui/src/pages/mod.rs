@@ -10,14 +10,15 @@ use crate::app::{label, App};
 mod common;
 mod debts;
 mod notes;
+mod overview;
 mod projects;
 mod search;
 mod settings;
 mod servers;
-mod system;
+pub(crate) mod system;
 mod work;
 mod tasks;
-mod wish;
+pub(crate) mod wish;
 
 pub fn paste_wish(app: &Rc<App>) {
     wish::paste(app);
@@ -27,7 +28,8 @@ pub fn paste_wish(app: &Rc<App>) {
 
 pub fn build(app: &Rc<App>) -> Widget {
     match app.page_name().as_str() {
-        "overview" | "tasks" => tasks::page(app),
+        "overview" => overview::page(app),
+        "tasks" => tasks::page(app),
         "notes" => notes::page(app),
         "wish" => wish::page(app),
         "debts" => debts::page(app),

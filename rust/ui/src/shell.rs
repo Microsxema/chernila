@@ -134,6 +134,7 @@ pub fn new(window: &ApplicationWindow, api: Arc<Api>, system: Arc<System>, layer
         drafts: RefCell::new(HashMap::new()),
         cache: RefCell::new(HashMap::new()),
         flags: RefCell::new(HashMap::new()),
+        pin_roots: RefCell::new(Vec::new()),
     });
     wire(&app, &new_space);
     app

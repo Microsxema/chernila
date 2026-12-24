@@ -59,6 +59,8 @@ pub struct App {
     pub cache: RefCell<HashMap<String, Value>>,
     /// Прочие мелкие состояния страниц (какая панель открыта и т. п.).
     pub flags: RefCell<HashMap<String, String>>,
+    /// Карточки-панели на холсте, которые обновляются сами.
+    pub pin_roots: RefCell<Vec<(glib::WeakRef<GBox>, Value)>>,
 }
 
 pub fn text_of(v: &Value, key: &str) -> String {
@@ -101,6 +103,15 @@ pub fn clear(container: &GBox) {
 }
 
 pub fn dispatch(api: &Api, system: &System, method: &str, args: &Value) -> Result<Value, String> {
+    if method == "open" {
+        // только http(s): остальное из текста заметки открывать нельзя
+        let url = args.get("url").and_then(Value::as_str).unwrap_or("");
+        if !(url.starts_with("https://") || url.starts_with("http://")) {
+            return Err("Допустимы только ссылки http и https".into());
+        }
+        let _ = chernila_core::proc::detached(Command::new("xdg-open").arg(url));
+        return Ok(Value::Null);
+    }
     let done = if system::knows(method) { system.call(method, args) } else { api.call(method, args) };
     done.map_err(|e| e.0)
 }
