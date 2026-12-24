@@ -104,7 +104,7 @@ textview.sticker-text, textview.sticker-text text { background: transparent; pad
 .zone { border: 2px dashed #575653; border-radius: 14px; background: rgba(206,205,195,.03); }
 .zone.target { border-style: solid; border-color: #da702c; background: rgba(218,112,44,.07); }
 .zone.folded { background: #282726; border: 1px solid #343331; border-left: 3px solid #da702c; border-radius: 10px; }
-.zone-head { padding: 2px 6px; }
+.zone-head { padding: 8px 14px 2px 14px; }
 entry.zone-title { background: transparent; padding: 1px 4px; font-size: 12px; color: #878580; min-height: 0; }
 entry.zone-title:focus { color: #fffcf0; background: #282726; box-shadow: none; }
 levelbar.meter trough { min-height: 6px; background: #343331; border-radius: 3px; }

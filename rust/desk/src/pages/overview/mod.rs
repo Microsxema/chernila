@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use self::geometry::{free_spot, near, slide, B, GAP};
 
 /// Высота шапки зоны: карточки внутри ложатся ниже неё, а не на ручку и название.
-const ZONE_HEAD: i32 = 32;
+const ZONE_HEAD: i32 = 38;
 use super::{notes, tasks, wish};
 use crate::app::{button, column, dispatch, label, row, text_of, App};
 
