@@ -64,12 +64,10 @@ pub fn to_text_spaced<T: serde::Serialize + ?Sized>(data: &T) -> Result<String> 
 }
 
 pub fn save_setting(key: &str, value: &Value) -> Result<()> {
-    let allowed = match (key, value) {
-        ("data", Value::String(_)) => true,
-        ("notify" | "stream" | "debug", Value::Bool(_)) => true,
-        ("zoom", Value::Number(_)) => true,
-        _ => false,
-    };
+    let allowed = matches!(
+        (key, value),
+        ("data", Value::String(_)) | ("notify" | "stream" | "debug", Value::Bool(_)) | ("zoom", Value::Number(_))
+    );
     if !allowed {
         return Err(Problem::new("Неизвестная настройка"));
     }

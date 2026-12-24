@@ -307,8 +307,8 @@ pub fn render(app: &Rc<App>) {
         let css = gtk4::CssProvider::new();
         let class = format!("dot-{}", text_of(s, "id"));
         css.load_from_data(&format!(".{class} {{ background: {}; }}", text_of(s, "color")));
-        #[allow(deprecated)]
         dot.add_css_class(&class);
+        #[allow(deprecated)]
         dot.style_context().add_provider(&css, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
         inner.append(&dot);
         let name = label(&text_of(s, "name"));

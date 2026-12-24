@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// Старт переноса зоны: её место и карточки, которые едут вместе с ней, с их местами.
+type Carry = (B, Vec<(Rc<Cd>, B)>);
+
 /// Что нужно обработчикам переноса и растяжения зоны.
 #[derive(Clone)]
 struct Ctx {
@@ -109,7 +112,7 @@ fn wire_fold(ctx: &Ctx, fold: &gtk4::Button) {
 
 /// Перенос зоны вместе с карточками, которые в ней лежат.
 fn wire_move(ctx: &Ctx, head: &GBox) {
-    let state: Rc<RefCell<(B, Vec<(Rc<Cd>, B)>)>> = Rc::new(RefCell::new(([0; 4], vec![])));
+    let state: Rc<RefCell<Carry>> = Rc::new(RefCell::new(([0; 4], vec![])));
     let (begin, update, end) = (ctx.clone(), ctx.clone(), ctx.clone());
     let (st1, st2, st3) = (state.clone(), state.clone(), state);
     dragger(head, &ctx.fixed, move || {

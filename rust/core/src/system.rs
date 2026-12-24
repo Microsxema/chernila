@@ -657,7 +657,7 @@ impl System {
         let cpu = groups.iter().map(|g| g.cpu).sum::<f64>().min(100.0);
         groups.sort_by(|a, b| (b.cpu, b.memory).partial_cmp(&(a.cpu, a.memory)).unwrap_or(std::cmp::Ordering::Equal));
         let mut top = groups.clone();
-        top.sort_by(|a, b| b.memory.cmp(&a.memory));
+        top.sort_by_key(|a| std::cmp::Reverse(a.memory));
         let mut chosen: Vec<&processes::Group> = Vec::new();
         for g in groups.iter().take(40).chain(top.iter().take(40)) {
             if !chosen.iter().any(|c| c.name == g.name) {

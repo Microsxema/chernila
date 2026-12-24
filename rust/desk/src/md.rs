@@ -79,6 +79,10 @@ pub fn render(app: &Rc<App>, text: &str, on_check: Option<Rc<dyn Fn(usize)>>, ma
     let lines: Vec<&str> = text.split('\n').collect();
     let list_re = Regex::new(r"^(\s*)[-*] (\[[ xX]\] )?(.*)$").unwrap();
     let head_re = Regex::new(r"^(#{1,3}) (.*)$").unwrap();
+    let tr = Regex::new(r"(?s)<tr[^>]*>(.*?)</tr>").unwrap();
+    let td = Regex::new(r"(?s)<t[dh][^>]*>(.*?)</t[dh]>").unwrap();
+    let tag = Regex::new(r"<[^>]*>").unwrap();
+    let sep = Regex::new(r"^[\s|:-]+$").unwrap();
     let mut i = 0;
     while i < lines.len() {
         let line = lines[i];
@@ -88,9 +92,8 @@ pub fn render(app: &Rc<App>, text: &str, on_check: Option<Rc<dyn Fn(usize)>>, ma
                 i += 1;
                 source.push_str(lines[i]);
             }
-            let rows: Vec<Vec<String>> = Regex::new(r"(?s)<tr[^>]*>(.*?)</tr>").unwrap().captures_iter(&source)
-                .map(|r| Regex::new(r"(?s)<t[dh][^>]*>(.*?)</t[dh]>").unwrap().captures_iter(&r[1])
-                    .map(|c| Regex::new(r"<[^>]*>").unwrap().replace_all(&c[1], "").to_string()).collect()).collect();
+            let rows: Vec<Vec<String>> = tr.captures_iter(&source)
+                .map(|r| td.captures_iter(&r[1]).map(|c| tag.replace_all(&c[1], "").to_string()).collect()).collect();
             root.append(&table(app, &rows.iter().map(|r| r.iter().map(|c| esc(c)).collect()).collect::<Vec<_>>()));
         } else if line.trim().starts_with('|') {
             let mut rows = vec![line];
@@ -98,8 +101,7 @@ pub fn render(app: &Rc<App>, text: &str, on_check: Option<Rc<dyn Fn(usize)>>, ma
                 i += 1;
                 rows.push(lines[i]);
             }
-            let sep = Regex::new(r"^[\s|:-]+$").unwrap();
-            let cells: Vec<Vec<String>> = rows.iter().filter(|r| !sep.is_match(r))
+                        let cells: Vec<Vec<String>> = rows.iter().filter(|r| !sep.is_match(r))
                 .map(|r| r.trim().trim_matches('|').split('|').map(|c| inline(c.trim()).0).collect()).collect();
             root.append(&table(app, &cells));
         } else if line.starts_with("```") {

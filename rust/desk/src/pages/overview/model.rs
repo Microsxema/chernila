@@ -112,7 +112,7 @@ pub(super) fn layout(data: &Value, list: &[&Spec], width: i32, height: i32) -> H
         let per = ((left + gap) / 340).min(notes.len() as i32).max(1);
         let down = (notes.len() as i32 + per - 1) / per;
         let wide = (left + gap) / per - gap;
-        let tall = ((height - top) / down - gap).max(230).min(440);
+        let tall = ((height - top) / down - gap).clamp(230, 440);
         for (i, c) in notes.iter().enumerate() {
             let i = i as i32;
             boxes.insert(c.id.clone(), [gap + (i % per) * (wide + gap), top + (i / per) * (tall + gap), wide, tall]);

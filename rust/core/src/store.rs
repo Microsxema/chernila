@@ -303,7 +303,7 @@ impl Store {
                 .collect(),
             Err(_) => Vec::new(),
         };
-        files.sort_by(|a, b| b.1.cmp(&a.1));
+        files.sort_by_key(|a| std::cmp::Reverse(a.1));
         let mut found = Vec::new();
         for (path, modified) in files {
             let text = read_text(&path)?;
