@@ -140,6 +140,7 @@ name = "chernila-ui"
 version = "0.1.0"
 dependencies = [
  "async-channel",
+ "base64",
  "chernila-core",
  "chrono",
  "gtk4",

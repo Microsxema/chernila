@@ -126,6 +126,11 @@ pub fn new(window: &ApplicationWindow, api: Arc<Api>, system: Arc<System>, layer
         raised_at: Cell::new(Instant::now()),
         layer,
         editing_columns: Cell::new(false),
+        note_name: RefCell::new(None),
+        editing: Cell::new(false),
+        wish_filter: RefCell::new("all".into()),
+        pending_note: RefCell::new(None),
+        save_timer: RefCell::new(None),
     });
     wire(&app, &new_space);
     app

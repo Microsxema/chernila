@@ -48,6 +48,11 @@ pub struct App {
     pub raised_at: Cell<Instant>,
     pub layer: bool,
     pub editing_columns: Cell<bool>,
+    pub note_name: RefCell<Option<String>>,
+    pub editing: Cell<bool>,
+    pub wish_filter: RefCell<String>,
+    pub pending_note: RefCell<Option<Value>>,
+    pub save_timer: RefCell<Option<glib::SourceId>>,
 }
 
 pub fn text_of(v: &Value, key: &str) -> String {
@@ -152,6 +157,7 @@ impl App {
     }
 
     pub fn show(self: &Rc<Self>, page: &str) {
+        self.flush();
         log::debug!("переход: {page}");
         *self.page.borrow_mut() = page.to_string();
         self.render();
@@ -243,6 +249,37 @@ impl App {
             *app.alerts.borrow_mut() = found;
             shell::render_urgent(&app);
         });
+    }
+
+    /// Записать заметку, которую человек ещё печатает.
+    pub fn flush(self: &Rc<Self>) {
+        if let Some(t) = self.save_timer.borrow_mut().take() {
+            t.remove();
+        }
+        if let Some(args) = self.pending_note.borrow_mut().take() {
+            match self.call("save_note", args) {
+                Ok(_) => self.refresh_git(),
+                Err(e) => self.fail(&e),
+            }
+        }
+    }
+
+    pub fn open_note(self: &Rc<Self>, name: &str) {
+        *self.note_name.borrow_mut() = Some(name.to_string());
+        self.editing.set(false);
+        self.show("notes");
+    }
+
+    pub fn open_by_title(self: &Rc<Self>, title: &str) {
+        let found = self.data.borrow()["notes"].as_array().and_then(|l| l.iter().find(|n| text_of(n, "title").to_lowercase() == title.to_lowercase()).map(|n| text_of(n, "name")));
+        match found {
+            Some(name) => self.open_note(&name),
+            None => {
+                if let Some(name) = self.act("add_note", self.in_space(json!({"title": title}))) {
+                    self.open_note(name.as_str().unwrap_or(""));
+                }
+            }
+        }
     }
 
     pub fn page_name(&self) -> String {

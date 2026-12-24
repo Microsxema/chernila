@@ -47,3 +47,19 @@ window.desk .board-bar button, window.desk .board-bar button:backdrop { padding:
 .quiet { background: #1c1b1a; }
 .quiet-time { font-size: 180px; color: #fffcf0; }
 scrolledwindow, viewport { background: transparent; }
+.panel-box { background: #141413; border-radius: 12px; padding: 12px; }
+window.desk button.note-item, window.desk button.note-item:backdrop { border-left: 3px solid transparent; border-radius: 8px; }
+window.desk button.note-item.on, window.desk button.note-item.on:backdrop { background: #282726; color: #fffcf0; border-left-color: #da702c; }
+.md-code { background: #100f0f; color: #879a39; border-radius: 8px; padding: 12px 16px; font-family: monospace; }
+.drop { border: 2px dashed #343331; border-radius: 12px; padding: 14px; color: #878580; }
+.cover { background: #141413; border-radius: 14px; padding: 10px; }
+.cover-nintendo { background: #a3362c; }
+.cover .band { color: #fffcf0; font-size: 11px; font-weight: 700; letter-spacing: 3px; padding-bottom: 8px; }
+.pic { background: linear-gradient(135deg, #3a3937, #1c1b1a); border-radius: 10px; }
+.pic-nintendo { background: linear-gradient(135deg, #a3362c, #3a1310); border-radius: 4px; }
+.pic-game { background: linear-gradient(135deg, #35618a, #101c2c); }
+.pic-letter { font-size: 64px; color: #878580; }
+.cover-title { color: #fffcf0; }
+.cover-nintendo .cover-title, .cover-nintendo .price, .cover-nintendo .muted { color: #fffcf0; }
+.price { color: #da702c; }
+textview { padding: 4px; }

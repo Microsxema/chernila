@@ -1,5 +1,7 @@
 //! «Рабочий стол» на GTK4: окно под окнами. Данные и логика — в chernila-core.
 mod app;
+mod md;
+mod media;
 mod pages;
 mod shell;
 
@@ -36,8 +38,15 @@ fn build(app: &Application, window_mode: bool) {
     let api = Arc::new(Api::new(&root).expect("папка данных не открылась"));
     let system = Arc::new(System::new(&root));
     let desk = shell::new(&win, api, system, !window_mode);
+    if let Ok(start) = std::env::var("CHERNILA_START") {
+        *desk.page.borrow_mut() = start; // для проверок: открыть сразу нужную страницу
+    }
     desk.load(None);
     desk.refresh_alerts();
+    {
+        let store = desk.api.clone();
+        std::thread::Builder::new().name("миниатюры".into()).spawn(move || media::warm(&store.store)).ok();
+    }
 
     let key = gtk4::EventControllerKey::new();
     key.set_propagation_phase(gtk4::PropagationPhase::Capture);
@@ -51,6 +60,11 @@ fn build(app: &Application, window_mode: bool) {
                 d.show(&back);
             }
             d.lower();
+            return glib::Propagation::Stop;
+        }
+        let typing = gtk4::prelude::RootExt::focus(&d.window).is_some_and(|f| f.is::<gtk4::Text>() || f.is::<gtk4::TextView>());
+        if k == gdk::Key::v && mods.contains(gdk::ModifierType::CONTROL_MASK) && !typing && d.page_name() == "wish" {
+            pages::paste_wish(&d);
             return glib::Propagation::Stop;
         }
         if k == gdk::Key::k && mods.contains(gdk::ModifierType::CONTROL_MASK) {
