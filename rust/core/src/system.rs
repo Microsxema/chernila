@@ -96,11 +96,22 @@ impl System {
         }
         let a = args_obj(args);
         let _guard = if SLOW.contains(&method) { None } else { Some(self.lock.lock().unwrap_or_else(|e| e.into_inner())) };
-        let s = |key: &str| text(&a, key);
+        // каждая группа знает свои методы и отвечает `None` на чужие
+        for group in [Self::call_projects, Self::call_servers, Self::call_work, Self::call_system] {
+            if let Some(value) = group(self, method, &a)? {
+                return Ok(value);
+            }
+        }
+        Err(Problem::new("Неизвестная команда"))
+    }
+
+    /// Вызовы: проекты и задачи для агентов.
+    fn call_projects(&self, method: &str, a: &Obj) -> Result<Option<Value>> {
+        let s = |key: &str| text(a, key);
         let done = Ok(Value::Null);
-        match method {
+        let value = match method {
             "projects" => Ok(self.projects()),
-            "project_add" => self.project_add(&s("path")?, &text_or(&a, "name", ""), &text_or(&a, "space", "")),
+            "project_add" => self.project_add(&s("path")?, &text_or(a, "name", ""), &text_or(a, "space", "")),
             "project_remove" => {
                 let path = s("path")?;
                 let items: Vec<_> = projects::load(&self.file("projects.json")).into_iter().filter(|p| p.path != path).collect();
@@ -115,7 +126,7 @@ impl System {
                 done
             }
             "project_tags" => {
-                let (path, tags) = (s("path")?, norm_tags(need(&a, "tags")?));
+                let (path, tags) = (s("path")?, norm_tags(need(a, "tags")?));
                 let mut items = projects::load(&self.file("projects.json"));
                 items.iter_mut().filter(|p| p.path == path).for_each(|p| p.tags = tags.clone());
                 projects::save(&self.file("projects.json"), &items)?;
@@ -124,8 +135,18 @@ impl System {
             "tag_rename_system" => Ok(self.tag_rename_system(&s("old")?, &s("new")?)?.into()),
             "project_open" => self.project_open(&s("path")?, &s("what")?),
             "ask" => self.ask(&s("who")?, &s("space")?, &s("task")?),
+            _ => return Ok(None),
+        }?;
+        Ok(Some(value))
+    }
+
+    /// Вызовы: сервера и туннели.
+    fn call_servers(&self, method: &str, a: &Obj) -> Result<Option<Value>> {
+        let s = |key: &str| text(a, key);
+        let done = Ok(Value::Null);
+        let value = match method {
             "servers" => Ok(self.servers()),
-            "server_save" => self.server_save(&s("name")?, &s("server")?, &text_or(&a, "note", ""), &text_or(&a, "old", ""), opt(&a, "tags")),
+            "server_save" => self.server_save(&s("name")?, &s("server")?, &text_or(a, "note", ""), &text_or(a, "old", ""), opt(a, "tags")),
             "server_hide" => self.server_hide(&s("server")?),
             "server_unhide" => {
                 let server = s("server")?;
@@ -152,7 +173,7 @@ impl System {
                 done
             }
             "tunnel_parse" => Ok(tunnels::parse(&s("text")?).map(|p| json!({"kind": p.kind, "server": p.server, "port": p.port, "target": p.target, "skipped": p.skipped})).unwrap_or(Value::Null)),
-            "tunnel_save" => self.tunnel_save(&a),
+            "tunnel_save" => self.tunnel_save(a),
             "tunnel_remove" => {
                 let id = s("id")?;
                 tunnels::stop(&self.tunnel(&id)?);
@@ -162,6 +183,16 @@ impl System {
             }
             "tunnel_toggle" => self.tunnel_toggle(&s("id")?),
             "tunnel_terminal" => self.tunnel_terminal(&s("id")?),
+            _ => return Ok(None),
+        }?;
+        Ok(Some(value))
+    }
+
+    /// Вызовы: клиенты, часы и счета.
+    fn call_work(&self, method: &str, a: &Obj) -> Result<Option<Value>> {
+        let s = |key: &str| text(a, key);
+        let done = Ok(Value::Null);
+        let value = match method {
             "work" => Ok(self.work()),
             "client_add" => {
                 let text = s("text")?;
@@ -183,7 +214,7 @@ impl System {
                 done
             }
             "timer_start" => {
-                let (client, note) = (s("client")?, text_or(&a, "note", ""));
+                let (client, note) = (s("client")?, text_or(a, "note", ""));
                 self.change(|d| {
                     let c = client_of(d, &client)?;
                     work::start(d, &c, &note, now(), &[]);
@@ -244,6 +275,16 @@ impl System {
                 done
             }
             "invoice_open" => self.invoice_open(&s("id")?),
+            _ => return Ok(None),
+        }?;
+        Ok(Some(value))
+    }
+
+    /// Вызовы: процессы, переключатели, значки и уведомления.
+    fn call_system(&self, method: &str, a: &Obj) -> Result<Option<Value>> {
+        let s = |key: &str| text(a, key);
+        let done = Ok(Value::Null);
+        let value = match method {
             "processes" => self.processes(),
             "end_process" => self.end_process(&s("name")?),
             "monitor" => {
@@ -255,7 +296,7 @@ impl System {
             }
             "controls" => Ok(self.controls()),
             "control_toggle" => {
-                let (name, on) = (s("name")?, truthy(need(&a, "on")?));
+                let (name, on) = (s("name")?, truthy(need(a, "on")?));
                 if let Some(t) = controls::TOGGLES.iter().find(|t| t.name == name) {
                     let command = if on { t.on } else { t.off };
                     controls::run(command[0], &command[1..]);
@@ -263,7 +304,7 @@ impl System {
                 done
             }
             "control_slide" => {
-                let (name, value) = (s("name")?, to_int(need(&a, "value")?)?);
+                let (name, value) = (s("name")?, to_int(need(a, "value")?)?);
                 if let Some(sl) = controls::SLIDERS.iter().find(|x| x.name == name) {
                     (sl.write)(value.min(100).max(sl.low));
                 }
@@ -284,27 +325,27 @@ impl System {
                 done
             }
             "tray_icons" => Ok(self.tray_icons()),
-            "tray_icon_set" => self.tray_icon_set(&text_or(&a, "id", ""), &s("icon")?),
+            "tray_icon_set" => self.tray_icon_set(&text_or(a, "id", ""), &s("icon")?),
             "tray_icon_reset" => self.tray_icon_reset(&s("id")?),
             "notifications" => self.notifications(),
+            // общая очередь уже занята в `call`: второй раз её брать нельзя, иначе вызов зависнет
             "notification_remove" => {
-                let n = to_int(need(&a, "n")?)?;
-                let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+                let n = to_int(need(a, "n")?)?;
                 let mut tray = self.tray_read();
                 tray["items"] = Value::Array(tray["items"].as_array().cloned().unwrap_or_default().into_iter().filter(|i| i["n"] != n).collect());
                 self.tray_write(&tray)?;
                 done
             }
             "notifications_clear" => {
-                let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
                 let mut tray = self.tray_read();
                 tray["items"] = json!([]);
                 self.tray_write(&tray)?;
                 let _ = proc::run(Command::new("makoctl").args(["dismiss", "-a"]), Duration::from_secs(3));
                 done
             }
-            _ => Err(Problem::new("Неизвестная команда")),
-        }
+            _ => return Ok(None),
+        }?;
+        Ok(Some(value))
     }
 
     // --- проекты ---
