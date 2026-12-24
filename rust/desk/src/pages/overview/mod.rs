@@ -362,9 +362,10 @@ impl Cv {
     fn extent(&self) {
         let Some(f) = self.fixed.upgrade() else { return };
         let boxes = self.cards.borrow().iter().map(|c| c.b.get()).chain(self.zones.borrow().iter().map(|z| z.b.get())).collect::<Vec<_>>();
-        let w = (boxes.iter().map(|b| b[0] + b[2]).max().unwrap_or(0) + 24).max(self.width - 8);
-        let h = (boxes.iter().map(|b| b[1] + b[3]).max().unwrap_or(0) + 24).max(self.height - 8);
-        f.set_size_request(w, h);
+        let w = boxes.iter().map(|b| b[0] + b[2]).max().unwrap_or(0) + 24;
+        let h = boxes.iter().map(|b| b[1] + b[3]).max().unwrap_or(0) + 24;
+        // пока всё помещается, холст не навязывает размер: он занимает окно и полос прокрутки нет
+        f.set_size_request(if w > self.width { w } else { -1 }, if h > self.height { h } else { -1 });
     }
 
     fn mark_zone(&self, card: Option<B>) {
@@ -625,6 +626,10 @@ fn add_card(cv: &Rc<Cv>, fixed: &Fixed, spec: &Spec) {
     ov.set_measure_overlay(&g, false);
     let cd = Rc::new(Cd { id: id.clone(), w: ov.clone(), b: Cell::new(spec.b) });
     ov.set_size_request(spec.b[2], spec.b[3]);
+    // колесо над карточкой крутит только её содержимое: дойдя до края, оно не должно дёргать весь холст
+    let wheel = gtk4::EventControllerScroll::new(gtk4::EventControllerScrollFlags::VERTICAL);
+    wheel.connect_scroll(|_, _, _| glib::Propagation::Stop);
+    ov.add_controller(wheel);
     fixed.put(&ov, spec.b[0] as f64, spec.b[1] as f64);
     cv.cards.borrow_mut().push(cd.clone());
 
