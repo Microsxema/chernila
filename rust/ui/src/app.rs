@@ -102,7 +102,11 @@ pub fn clear(container: &GBox) {
     }
 }
 
+/// Запись раскладки читает файл, меняет и пишет обратно через общий временный файл: параллельные вызовы теряли правки.
+static LAYOUT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub fn dispatch(api: &Api, system: &System, method: &str, args: &Value) -> Result<Value, String> {
+    let _guard = matches!(method, "place" | "update_zone" | "update_sticker" | "arrange").then(|| LAYOUT_LOCK.lock().unwrap_or_else(|e| e.into_inner()));
     if method == "open" {
         // только http(s): остальное из текста заметки открывать нельзя
         let url = args.get("url").and_then(Value::as_str).unwrap_or("");

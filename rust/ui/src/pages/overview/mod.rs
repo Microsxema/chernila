@@ -226,6 +226,31 @@ fn settle(app: &Rc<App>, lay: &mut Lay, width: i32) {
         let members: Vec<usize> = (0..lay.specs.len())
             .filter(|&i| matches!(lay.saved.get(&lay.specs[i].id), Some(Some(_))) && in_zone_box(&lay.zones[zi], &lay.specs[i].b))
             .collect();
+        // внутри зоны карточки тоже не налезают друг на друга и не выходят за её ширину
+        let mut zh = zh;
+        let mut order = members.clone();
+        order.sort_by_key(|&i| (lay.specs[i].b[1], lay.specs[i].b[0]));
+        let mut placed: Vec<B> = Vec::new();
+        for i in order {
+            let [x, y, w, t] = lay.specs[i].b;
+            let w = w.min(zw - GAP * 2).max(120);
+            let mut b = [x.max(zx + GAP).min(zx + zw - GAP - w), y, w, t];
+            while let Some(k) = placed.iter().find(|k| near(&b, k)) {
+                b[1] = k[1] + k[3] + GAP;
+            }
+            placed.push(b);
+            if b != lay.specs[i].b {
+                lay.specs[i].b = b;
+                let id = lay.specs[i].id.clone();
+                lay.saved.insert(id.clone(), Some(b));
+                save_place(app, &id, Some(b));
+            }
+            zh = zh.max(b[1] + b[3] + GAP - zy);
+        }
+        if zh != lay.zones[zi].b[3] {
+            lay.zones[zi].b[3] = zh;
+            save_zone(app, &lay.zones[zi].id.clone(), lay.zones[zi].b);
+        }
         let member_boxes: Vec<B> = members.iter().map(|&i| lay.specs[i].b).collect();
         let mut shift = 0;
         for _ in 0..30 {

@@ -128,3 +128,7 @@ window.desk button.today, window.desk button.today:backdrop { box-shadow: inset 
 .line.fresh { border-left: 3px solid #da702c; }
 window.desk button.tagchip, window.desk button.tagchip:backdrop { background: none; color: #da702c; padding: 0 4px; font-size: 13px; }
 window.desk button.tagchip:hover { background: #343331; }
+
+/* тема GTK задаёт полоскам отрицательные поля — минимальная ширина уходила в минус */
+progressbar progress { min-width: 2px; }
+scale highlight { min-width: 8px; }
