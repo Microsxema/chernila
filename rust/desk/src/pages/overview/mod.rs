@@ -10,6 +10,9 @@ use gtk4::{gio, glib, Align, Box as GBox, Entry, Fixed, GestureDrag, Overlay, Po
 use serde_json::{json, Value};
 
 use self::geometry::{free_spot, near, slide, B, GAP};
+
+/// Высота шапки зоны: карточки внутри ложатся ниже неё, а не на ручку и название.
+const ZONE_HEAD: i32 = 32;
 use super::{notes, tasks, wish};
 use crate::app::{button, column, dispatch, label, row, text_of, App};
 
@@ -234,7 +237,7 @@ fn settle(app: &Rc<App>, lay: &mut Lay, width: i32) {
         for i in order {
             let [x, y, w, t] = lay.specs[i].b;
             let w = w.min(zw - GAP * 2).max(120);
-            let mut b = [x.max(zx + GAP).min(zx + zw - GAP - w), y, w, t];
+            let mut b = [x.max(zx + GAP).min(zx + zw - GAP - w), y.max(zy + ZONE_HEAD), w, t];
             while let Some(k) = placed.iter().find(|k| near(&b, k)) {
                 b[1] = k[1] + k[3] + GAP;
             }
@@ -359,9 +362,9 @@ impl Cv {
     fn extent(&self) {
         let Some(f) = self.fixed.upgrade() else { return };
         let boxes = self.cards.borrow().iter().map(|c| c.b.get()).chain(self.zones.borrow().iter().map(|z| z.b.get())).collect::<Vec<_>>();
-        let w = boxes.iter().map(|b| b[0] + b[2]).max().unwrap_or(0).max(self.width - 8);
-        let h = boxes.iter().map(|b| b[1] + b[3]).max().unwrap_or(0).max(self.height - 8);
-        f.set_size_request(w + 24, h + 24);
+        let w = (boxes.iter().map(|b| b[0] + b[2]).max().unwrap_or(0) + 24).max(self.width - 8);
+        let h = (boxes.iter().map(|b| b[1] + b[3]).max().unwrap_or(0) + 24).max(self.height - 8);
+        f.set_size_request(w, h);
     }
 
     fn mark_zone(&self, card: Option<B>) {
