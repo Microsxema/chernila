@@ -5,7 +5,8 @@ edition = "2021"
 description = "Ядро «Рабочего стола»: хранилище данных без интерфейса"
 
 [dependencies]
-serde = "1"
+serde = { version = "1", features = ["derive"] }
+shlex = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
 fancy-regex = "0.14"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

@@ -51,6 +51,18 @@ fn main() {
             }
             println!("файлов совпало: {same}, отличается: {different}");
         }
-        _ => eprintln!("dump state|roundtrip <папка>"),
+        "config" => {
+            // серверы, туннели, проекты и работа из папки настроек (как ~/.config/chernila)
+            use chernila_core::{projects, servers, tunnels, work};
+            let dir = Path::new(&root);
+            let out = serde_json::json!({
+                "servers": servers::load(&servers::store_path(dir)),
+                "tunnels": tunnels::load(&tunnels::store_path(dir)),
+                "projects": projects::load(&dir.join("projects.json")),
+                "work": work::load(&dir.join("work.json")),
+            });
+            println!("{}", serde_json::to_string(&out).unwrap());
+        }
+        _ => eprintln!("dump state|roundtrip|config <папка>"),
     }
 }

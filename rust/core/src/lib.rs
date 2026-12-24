@@ -4,6 +4,12 @@
 //! чтобы обе читали и писали одну и ту же папку.
 
 pub mod config;
+pub mod files;
+pub mod proc;
+pub mod projects;
+pub mod servers;
+pub mod tunnels;
+pub mod work;
 pub mod store;
 pub mod sync;
 pub mod text;

@@ -5,21 +5,14 @@ use crate::{Problem, Result};
 use fancy_regex::Regex;
 use serde_json::{json, Value};
 use std::ffi::OsString;
-use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 const TIMEOUT: Duration = Duration::from_secs(90);
 
-/// Ответ git.
-#[derive(Debug, Clone, Default)]
-pub struct Out {
-    pub code: i32,
-    pub stdout: String,
-    pub stderr: String,
-}
+pub use crate::proc::Out;
 
 /// Последние `n` символов.
 fn tail(text: &str, n: usize) -> String {
@@ -42,34 +35,18 @@ pub fn git(root: &Path, args: &[&str], check: bool, env: Option<Vec<(OsString, O
     if !has_ssh {
         command.env("GIT_SSH_COMMAND", "ssh -o BatchMode=yes -o ConnectTimeout=10");
     }
-    command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let started = Instant::now();
-    let mut child = command.spawn().map_err(|e| {
-        log::error!("git не запустился: {e}");
-        Problem::new("Не найден git")
-    })?;
-    let read = |mut pipe: Box<dyn Read + Send>| {
-        std::thread::spawn(move || {
-            let mut bytes = Vec::new();
-            let _ = pipe.read_to_end(&mut bytes);
-            String::from_utf8_lossy(&bytes).into_owned()
-        })
-    };
-    let out = read(Box::new(child.stdout.take().unwrap()));
-    let err = read(Box::new(child.stderr.take().unwrap()));
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break status;
-        }
-        if started.elapsed() > TIMEOUT {
-            let _ = child.kill();
-            let _ = child.wait();
+    let done = match crate::proc::run(&mut command, TIMEOUT) {
+        Ok(Some(done)) => done,
+        Ok(None) => {
             log::error!("git {}: нет ответа за 90 с", args.iter().take(2).copied().collect::<Vec<_>>().join(" "));
             return Err(Problem::new("git не ответил за 90 секунд"));
         }
-        std::thread::sleep(Duration::from_millis(5));
+        Err(e) => {
+            log::error!("git не запустился: {e}");
+            return Err(Problem::new("Не найден git"));
+        }
     };
-    let done = Out { code: status.code().unwrap_or(-1), stdout: out.join().unwrap_or_default(), stderr: err.join().unwrap_or_default() };
     let name = args.iter().take(3).copied().collect::<Vec<_>>().join(" ");
     log::debug!("git {name} → код {}, {} мс", done.code, started.elapsed().as_millis());
     if done.code != 0 {
