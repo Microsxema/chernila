@@ -1,0 +1,49 @@
+window.desk { background: #1c1b1a; color: #cecdc3; font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace; font-size: 14px; }
+.side { background: #141413; border-radius: 12px; padding: 16px; }
+.time { font-size: 62px; color: #fffcf0; }
+.date, .muted { color: #878580; }
+.date { padding: 0 2px; }
+.head4 { color: #878580; font-size: 11px; letter-spacing: 1px; margin: 22px 10px 8px 10px; }
+.dot { border-radius: 3px; min-width: 10px; min-height: 10px; }
+.count { color: #878580; }
+window.desk button, window.desk button:backdrop { background: none; background-image: none; text-shadow: none; -gtk-icon-shadow: none; border: none; box-shadow: none; border-radius: 8px; padding: 7px 10px; color: #cecdc3; min-height: 0; min-width: 0; outline: none; }
+window.desk button:hover, window.desk button:hover:backdrop { background: #343331; background-image: none; }
+window.desk button.on, window.desk button.on:backdrop { background: #282726; color: #fffcf0; }
+window.desk .side button.space.on, window.desk .side button.space.on:backdrop { border-left: 3px solid #da702c; border-radius: 8px; }
+window.desk .side button.space, window.desk .side button.space:backdrop { border-left: 3px solid transparent; }
+window.desk button.faint, window.desk button.faint:backdrop { color: #878580; }
+window.desk button.main, window.desk button.main:backdrop { background: #da702c; color: #1c1b1a; font-weight: 700; }
+window.desk button.main:hover, window.desk button.main:hover:backdrop { background: #e2854a; }
+window.desk button.soft, window.desk button.soft:backdrop { background: #282726; }
+window.desk button.soft:hover, window.desk button.soft:hover:backdrop { background: #343331; }
+window.desk button.chip, .chip, window.desk button.chip, .chip:backdrop { background: #282726; color: #da702c; border-radius: 6px; padding: 1px 8px; font-size: 12px; }
+.title { font-size: 28px; color: #fffcf0; }
+window.desk .urgent { background: #282726; border-left: 3px solid #d0a215; border-radius: 6px; padding: 8px 14px; }
+window.desk .urgent.late { border-left-color: #d14d41; }
+.tabs { border-bottom: 1px solid #343331; }
+window.desk .tabs button, window.desk .tabs button:backdrop { border-radius: 0; color: #878580; padding: 6px 0; margin-right: 28px; border-bottom: 3px solid transparent; }
+window.desk .tabs button:hover, window.desk .tabs button:hover:backdrop { background: none; background-image: none; color: #cecdc3; }
+window.desk .tabs button.on, window.desk .tabs button.on:backdrop { color: #fffcf0; font-weight: 700; border-bottom-color: #da702c; background: none; background-image: none; }
+entry, textview, textview text { background: #282726; color: #cecdc3; border-radius: 8px; caret-color: #da702c; }
+entry { padding: 13px 18px; min-height: 0; border: none; box-shadow: none; outline: none; }
+entry:focus { box-shadow: 0 0 0 1px #da702c; }
+.modal-box entry { background: #343331; padding: 9px 12px; }
+.page { background: transparent; }
+window.desk .board-bar button, window.desk .board-bar button:backdrop { padding: 6px 12px; }
+.column { background: #141413; border-radius: 12px; padding: 12px; }
+.column.over { box-shadow: inset 0 0 0 2px #da702c; }
+.column-title { color: #878580; font-size: 11px; letter-spacing: 1px; margin: 2px 4px 10px 4px; }
+.task { background: #282726; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+.task:hover { background: #2d2c2a; }
+.task-title { color: #fffcf0; }
+.done .task-title { color: #878580; }
+.task-small { color: #878580; font-size: 13px; }
+.task-small.hot { color: #da702c; }
+.scrim { background: rgba(0,0,0,.62); }
+.modal-box { background: #282726; border-radius: 14px; border-left: 4px solid #da702c; padding: 20px; }
+.field-label { color: #878580; font-size: 12px; }
+.toast { background: #282726; border-left: 4px solid #879a39; border-radius: 8px; padding: 12px 18px; box-shadow: 5px 7px 0 #0a0909; }
+.toast.bad { border-left-color: #d14d41; }
+.quiet { background: #1c1b1a; }
+.quiet-time { font-size: 180px; color: #fffcf0; }
+scrolledwindow, viewport { background: transparent; }
