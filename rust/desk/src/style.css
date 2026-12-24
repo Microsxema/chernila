@@ -4,6 +4,7 @@ window.desk { background: #1c1b1a; color: #cecdc3; font-family: "JetBrainsMono N
 .date, .muted { color: #878580; }
 .date { padding: 0 2px; }
 .head4 { color: #878580; font-size: 11px; letter-spacing: 1px; margin: 22px 10px 8px 10px; }
+.block > .head4 { margin-left: 0; margin-right: 0; }
 .block > .head4:first-child { margin-top: -3px; }
 .dot { border-radius: 3px; min-width: 10px; min-height: 10px; }
 .count { color: #878580; }

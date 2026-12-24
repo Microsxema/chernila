@@ -53,7 +53,7 @@ pub fn page(app: &Rc<App>) -> Widget {
 
     let holder = column(12);
     holder.set_hexpand(true);
-    let scroll = ScrolledWindow::builder().child(&holder).hexpand(true).vexpand(true).hscrollbar_policy(gtk4::PolicyType::Never).build();
+    let scroll = ScrolledWindow::builder().child(&holder).hexpand(true).vexpand(true).hscrollbar_policy(gtk4::PolicyType::Never).overlay_scrolling(false).build();
     match section.as_str() {
         "data" => fetch(app, &holder, "status", data_view),
         "spaces" => holder.append(&spaces_view(app)),
@@ -72,20 +72,30 @@ fn fetch(app: &Rc<App>, holder: &GBox, method: &'static str, view: fn(&Rc<App>, 
     // прошлый ответ лежит в памяти: страница рисуется сразу, а свежие данные подменяют её, только если изменились
     let key = crate::state::page_key(method);
     let known = crate::state::get(&key);
+    // кнопка всегда сверху: память ускоряет открытие, а она нужна, когда данные поменяли снаружи
+    let again = soft("↻ обновить");
+    again.set_halign(Align::End);
+    let (a, k) = (app.clone(), key.clone());
+    again.connect_clicked(move |_| {
+        crate::state::forget(&k);
+        a.redraw_page();
+    });
+    holder.append(&again);
+    let body = column(12);
+    holder.append(&body);
     match &known {
-        Some(v) => holder.append(&view(app, v)),
+        Some(v) => body.append(&view(app, v)),
         None => {
             let wait = row(8);
             let spin = gtk4::Spinner::new();
             spin.start();
             wait.append(&spin);
             wait.append(&muted("Читаю…"));
-            holder.append(&wait);
+            body.append(&wait);
         }
     }
-    let holder = holder.clone();
     app.call_bg(method, json!({}), move |app, done| {
-        if holder.root().is_none() {
+        if body.root().is_none() {
             return;
         }
         match done {
@@ -94,18 +104,13 @@ fn fetch(app: &Rc<App>, holder: &GBox, method: &'static str, view: fn(&Rc<App>, 
                     return;
                 }
                 let _ = crate::state::put(&key, v.clone());
-                crate::app::clear(&holder);
-                holder.append(&view(app, &v));
+                crate::app::clear(&body);
+                body.append(&view(app, &v));
             }
             Err(e) if known.is_none() => {
                 // не только всплывающая ошибка: на странице остаётся причина и кнопка повторить
-                crate::app::clear(&holder);
-                holder.append(&muted(&format!("Не прочиталось: {e}")));
-                let again = soft("↻ повторить");
-                again.set_halign(Align::Start);
-                let a = app.clone();
-                again.connect_clicked(move |_| a.redraw_page());
-                holder.append(&again);
+                crate::app::clear(&body);
+                body.append(&muted(&format!("Не прочиталось: {e}")));
             }
             Err(e) => app.fail(&e),
         }
@@ -503,7 +508,11 @@ fn tags_view(app: &Rc<App>, holder: &GBox) {
         crate::app::clear(&holder);
         let b = block();
         b.append(&head(&format!("теги · {}", table.len())));
-        b.append(&muted("Тег связывает объекты из разных разделов. Нажмите на него, чтобы увидеть всё помеченное. Если новое имя уже есть, теги объединятся."));
+        let hint = muted("Тег связывает объекты из разных разделов. Нажмите на него, чтобы увидеть всё помеченное. Если новое имя уже есть, теги объединятся.");
+        hint.set_wrap(true);
+        hint.set_xalign(0.0);
+        hint.set_margin_bottom(4);
+        b.append(&hint);
         for (tag, kinds) in &table {
             let line = row(8);
             line.add_css_class("line");
@@ -611,7 +620,7 @@ fn icons_view(app: &Rc<App>, data: &Value) -> Widget {
     }
     b.append(&head("приложение, которого сейчас нет в трее"));
     let r = row(8);
-    let id = field("", "код приложения: Happ");
+    let id = field("", "код приложения из трея");
     let icon = field("", "файл или имя иконки");
     r.append(&id);
     r.append(&icon);
