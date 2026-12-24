@@ -367,8 +367,14 @@ struct Cv {
 }
 
 impl Cv {
+    /// Всё, во что карточка упирается при переносе: соседние карточки и шапки развёрнутых зон.
+    /// В зону карточка входит только через её тело: за шапку (название, ручка, счётчик) она не цепляется.
     fn others(&self, id: &str) -> Vec<B> {
-        self.cards.borrow().iter().filter(|c| c.id != id).map(|c| c.b.get()).collect()
+        let heads = self.zones.borrow().iter().filter(|z| !z.folded).map(|z| {
+            let b = z.b.get();
+            [b[0], b[1], b[2], ZONE_HEAD - GAP]
+        }).collect::<Vec<_>>();
+        self.cards.borrow().iter().filter(|c| c.id != id).map(|c| c.b.get()).chain(heads).collect()
     }
 
     fn inside(&self, z: &B) -> Vec<Rc<Cd>> {
