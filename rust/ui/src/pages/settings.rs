@@ -1,0 +1,752 @@
+//! Настройки: данные и git, пространства, поведение, теги, значки в панели, клавиши, отладка.
+
+use std::cell::Cell;
+use std::io::Write;
+use std::process::{Command, Stdio};
+use std::rc::Rc;
+use std::time::Duration;
+
+use chernila_core::config;
+use gtk4::prelude::*;
+use gtk4::{gio, glib, Align, Box as GBox, DropDown, Entry, ScrolledWindow, StringList, Switch, TextView, Widget};
+use serde_json::{json, Value};
+
+use super::common::{run, run_plain, sure};
+use super::search;
+use crate::app::{button, column, label, row, text_of, App};
+
+const SECTIONS: [(&str, &str); 7] = [("data", "Данные и git"), ("spaces", "Пространства"), ("behavior", "Поведение"), ("tags", "Теги"),
+    ("icons", "Значки в панели"), ("keys", "Клавиши"), ("debug", "Отладка")];
+
+const KEYS: [(&str, &str); 7] = [("Super+I", "поиск по всему поверх окон"), ("Super+ё", "поднять и опустить стол"),
+    ("Super+Print", "снимок области в стикер"), ("Esc", "опустить стол, закрыть окно"), ("Ctrl+K", "поиск"),
+    ("Ctrl+V", "снимок из буфера: стикер, заметка, вишлист"), ("Ctrl+Shift+S", "режим стримера: скрыть адреса, суммы и тексты")];
+
+const CHANGES: [(&str, &str); 10] = [("/notes/img/", "снимки"), ("/notes/", "заметки"), ("tasks.json", "задачи"), ("stickers.json", "стикеры"),
+    ("canvas.json", "расстановка на холсте"), ("zones.json", "расстановка на холсте"), ("wishlist/", "вишлист"), ("projects", "проекты"),
+    ("servers", "сервера и туннели"), ("tunnels", "сервера и туннели")];
+
+pub fn page(app: &Rc<App>) -> Widget {
+    let mut section = app.flag("section");
+    if !SECTIONS.iter().any(|s| s.0 == section) {
+        section = "data".into();
+    }
+    let page = row(16);
+    page.set_vexpand(true);
+    let menu = column(4);
+    menu.set_valign(Align::Start);
+    menu.add_css_class("block");
+    menu.set_size_request(220, -1);
+    for (key, name) in SECTIONS {
+        let b = button(name);
+        b.add_css_class("tab");
+        if key == section {
+            b.add_css_class("on");
+        }
+        let a = app.clone();
+        b.connect_clicked(move |_| {
+            a.set_flag("section", key);
+            a.redraw_page();
+        });
+        menu.append(&b);
+    }
+    page.append(&menu);
+
+    let holder = column(12);
+    holder.set_hexpand(true);
+    let scroll = ScrolledWindow::builder().child(&holder).hexpand(true).vexpand(true).hscrollbar_policy(gtk4::PolicyType::Never).build();
+    match section.as_str() {
+        "data" => fetch(app, &holder, "status", data_view),
+        "spaces" => holder.append(&spaces_view(app)),
+        "behavior" => behavior_view(app, &holder),
+        "tags" => tags_view(app, &holder),
+        "icons" => fetch(app, &holder, "tray_icons", icons_view),
+        "keys" => holder.append(&keys_view()),
+        _ => holder.append(&debug_view(app)),
+    }
+    page.append(&scroll);
+    page.upcast()
+}
+
+/// Прочитать в фоне и нарисовать, когда ответ придёт.
+fn fetch(app: &Rc<App>, holder: &GBox, method: &'static str, view: fn(&Rc<App>, &Value) -> Widget) {
+    holder.append(&muted("Чтение…"));
+    let holder = holder.clone();
+    app.call_bg(method, json!({}), move |app, done| {
+        if holder.root().is_none() {
+            return;
+        }
+        crate::app::clear(&holder);
+        match done {
+            Ok(v) => holder.append(&view(app, &v)),
+            Err(e) => app.fail(&e),
+        }
+    });
+}
+
+fn muted(text: &str) -> gtk4::Label {
+    let l = label(text);
+    l.add_css_class("muted");
+    l
+}
+
+fn head(text: &str) -> gtk4::Label {
+    let l = label(&text.to_uppercase());
+    l.add_css_class("head4");
+    l.set_margin_start(0);
+    l
+}
+
+fn block() -> GBox {
+    let b = column(8);
+    b.add_css_class("block");
+    b
+}
+
+fn field(text: &str, placeholder: &str) -> Entry {
+    Entry::builder().text(text).placeholder_text(placeholder).hexpand(true).build()
+}
+
+fn soft(text: &str) -> gtk4::Button {
+    let b = button(text);
+    b.add_css_class("soft");
+    b
+}
+
+fn main_button(text: &str) -> gtk4::Button {
+    let b = button(text);
+    b.add_css_class("main");
+    b
+}
+
+fn on_enter(entry: &Entry, action: impl Fn() + 'static) {
+    let keys = gtk4::EventControllerKey::new();
+    keys.set_propagation_phase(gtk4::PropagationPhase::Capture);
+    keys.connect_key_pressed(move |_, key, _, _| {
+        if matches!(key, gtk4::gdk::Key::Return | gtk4::gdk::Key::KP_Enter) {
+            action();
+            glib::Propagation::Stop
+        } else {
+            glib::Propagation::Proceed
+        }
+    });
+    entry.add_controller(keys);
+}
+
+// --- данные и git
+
+fn changes_of(files: &[Value]) -> Vec<String> {
+    let mut counts: Vec<(&str, usize)> = Vec::new();
+    for f in files.iter().filter_map(Value::as_str).filter(|f| !f.starts_with('.')) {
+        let name = CHANGES.iter().find(|(part, _)| f.contains(part) || f.starts_with(part.trim_start_matches('/'))).map_or("прочее", |c| c.1);
+        match counts.iter_mut().find(|c| c.0 == name) {
+            Some(c) => c.1 += 1,
+            None => counts.push((name, 1)),
+        }
+    }
+    counts.into_iter().map(|(n, c)| if c > 1 { format!("{n} · {c}") } else { n.to_string() }).collect()
+}
+
+fn sync(app: &Rc<App>, method: &'static str) {
+    app.toast(if method == "push" { "Отправка…" } else { "Загрузка…" }, false);
+    app.flush();
+    app.call_bg(method, json!({}), |app, done| {
+        match done {
+            Ok(v) => app.toast(v.as_str().unwrap_or("Готово"), false),
+            Err(e) => app.fail(&e),
+        }
+        app.load(None);
+        app.redraw_page();
+    });
+}
+
+fn restart() {
+    use std::os::unix::process::CommandExt;
+    if let Ok(exe) = std::env::current_exe() {
+        let error = Command::new(exe).args(std::env::args().skip(1)).exec();
+        log::error!("не перезапустился: {error}");
+    }
+}
+
+fn move_folder(app: &Rc<App>, path: String) {
+    let a = app.clone();
+    app.modal(move |b| {
+        b.append(&label(&format!("Перейти на папку {path}?")));
+        b.append(&muted("В пустую папку данные скопируются, старая останется. Стол перезапустится."));
+        let buttons = row(8);
+        buttons.set_halign(Align::End);
+        let cancel = button("отмена");
+        let go = main_button("перейти");
+        let a1 = a.clone();
+        cancel.connect_clicked(move |_| a1.close_modal());
+        let a2 = a.clone();
+        go.connect_clicked(move |_| {
+            a2.close_modal();
+            a2.flush();
+            match config::move_data(&a2.api.store.root, &path) {
+                Ok(_) => {
+                    a2.toast("Перезапуск…", false);
+                    glib::timeout_add_local_once(Duration::from_millis(600), restart);
+                }
+                Err(e) => a2.fail(&e.0),
+            }
+        });
+        buttons.append(&cancel);
+        buttons.append(&go);
+        b.append(&buttons);
+    });
+}
+
+fn data_view(app: &Rc<App>, st: &Value) -> Widget {
+    let two = column(12);
+    let sync_block = block();
+    sync_block.append(&head("копия данных в закрытом репозитории"));
+    let remote = text_of(st, "remote");
+    if remote.is_empty() {
+        sync_block.append(&muted("● данные хранятся только на этом компьютере"));
+        for step in ["1. Создайте на GitHub пустой репозиторий, обязательно Private (github.com/new).", "2. Скопируйте его SSH-адрес и вставьте ниже.",
+            "3. Нажмите «commit & push»."] {
+            sync_block.append(&label(step));
+        }
+        let open = soft("открыть github.com/new");
+        open.set_halign(Align::Start);
+        let a = app.clone();
+        open.connect_clicked(move |_| run_plain(&a, "open", json!({"url": "https://github.com/new"}), None));
+        sync_block.append(&open);
+    } else {
+        let ok = label("● репозиторий подключён");
+        ok.add_css_class("ok");
+        sync_block.append(&ok);
+    }
+    let url = field(&remote, "git@github.com:логин/закрытый-репозиторий.git");
+    let save_url: Rc<dyn Fn()> = {
+        let (a, url) = (app.clone(), url.clone());
+        Rc::new(move || run(&a, "set_remote", json!({"url": url.text().to_string()}), Some("Адрес сохранён"), |a, _| a.refresh_git()))
+    };
+    let r = row(8);
+    r.append(&url);
+    let save = main_button("сохранить адрес");
+    let s = save_url.clone();
+    save.connect_clicked(move |_| s());
+    on_enter(&url, move || save_url());
+    r.append(&save);
+    sync_block.append(&r);
+    sync_block.append(&muted("Открытый репозиторий стол не примет. Паролей он не хранит, но всё из заметок уйдёт туда."));
+    let r = row(8);
+    let push = main_button("⇡ commit & push");
+    let a = app.clone();
+    push.connect_clicked(move |_| sync(&a, "push"));
+    r.append(&push);
+    if !remote.is_empty() {
+        let pull = soft("⇣ забрать");
+        let a = app.clone();
+        pull.connect_clicked(move |_| sync(&a, "pull"));
+        r.append(&pull);
+    }
+    sync_block.append(&r);
+    let files = st["changes"].as_array().cloned().unwrap_or_default();
+    let ahead = st["ahead"].as_i64().unwrap_or(0);
+    sync_block.append(&head(if files.is_empty() && ahead == 0 { "всё сохранено" } else { "ждёт отправки" }));
+    let r = row(6);
+    for c in changes_of(&files) {
+        let l = label(&c);
+        l.add_css_class("chip");
+        r.append(&l);
+    }
+    if ahead > 0 {
+        r.append(&muted(&format!("коммитов: {ahead}")));
+    }
+    sync_block.append(&r);
+    two.append(&sync_block);
+
+    let data = block();
+    data.append(&head("папка с данными"));
+    let folder = field(&text_of(st, "folder"), "~/Desk");
+    let r = row(8);
+    r.append(&folder);
+    let pick = soft("выбрать…");
+    let (a, f) = (app.clone(), folder.clone());
+    pick.connect_clicked(move |_| {
+        a.lower(); // окно выбора не должно оказаться под столом
+        let (a, f) = (a.clone(), f.clone());
+        let dialog = gtk4::FileDialog::new();
+        dialog.set_title("Папка с данными");
+        let win = a.window.clone();
+        dialog.select_folder(Some(&win), None::<&gio::Cancellable>, move |done| {
+            if let Some(p) = done.ok().and_then(|d| d.path()) {
+                let p = p.to_string_lossy().into_owned();
+                f.set_text(&p);
+                move_folder(&a, p);
+            }
+        });
+    });
+    r.append(&pick);
+    let go = soft("перейти");
+    let (a, f) = (app.clone(), folder.clone());
+    go.connect_clicked(move |_| move_folder(&a, f.text().to_string()));
+    r.append(&go);
+    data.append(&r);
+    data.append(&head("кем подписаны коммиты"));
+    let author = &st["author"];
+    let who = field(&text_of(author, "name"), "имя для коммитов");
+    let mail = field(&text_of(author, "email"), "почта для коммитов");
+    let save = soft("сохранить");
+    let (a, w, m) = (app.clone(), who.clone(), mail.clone());
+    save.connect_clicked(move |_| {
+        run(&a, "set_author", json!({"name": w.text().to_string(), "email": m.text().to_string()}), Some("Подпись сохранена"), |a, _| a.refresh_git());
+    });
+    let r = row(8);
+    r.append(&who);
+    r.append(&mail);
+    r.append(&save);
+    data.append(&r);
+    two.append(&data);
+    two.upcast()
+}
+
+// --- пространства
+
+fn spaces_view(app: &Rc<App>) -> Widget {
+    let b = block();
+    b.append(&head("пространства"));
+    let colors: Vec<String> = app.call("settings", json!({})).ok().and_then(|s| s["colors"].as_array().cloned()).unwrap_or_default()
+        .iter().filter_map(|c| c.as_str().map(String::from)).collect();
+    let spaces = app.data.borrow()["spaces"].as_array().cloned().unwrap_or_default();
+    for s in &spaces {
+        let id = text_of(s, "id");
+        let line = column(8);
+        line.add_css_class("line");
+        let top = row(8);
+        let name = field(&text_of(s, "name"), "");
+        let rename: Rc<dyn Fn()> = {
+            let (a, id, name) = (app.clone(), id.clone(), name.clone());
+            Rc::new(move || {
+                if a.act("rename_space", json!({"space": id, "name": name.text().to_string()})).is_some() {
+                    a.load(None);
+                    a.redraw_page();
+                }
+            })
+        };
+        let r = rename.clone();
+        on_enter(&name, move || r());
+        top.append(&name);
+        let ok = soft("переименовать");
+        ok.connect_clicked(move |_| rename());
+        top.append(&ok);
+        top.append(&muted(&format!("открытых задач: {}", s["open"])));
+        line.append(&top);
+        let dots = row(6);
+        for color in &colors {
+            let dot = button("");
+            dot.add_css_class("swatch");
+            if *color == text_of(s, "color") {
+                dot.add_css_class("on");
+            }
+            if let Some(l) = dot.child().and_then(|c| c.downcast::<gtk4::Label>().ok()) {
+                l.set_use_markup(true);
+                l.set_markup(&format!("<span foreground=\"{color}\" size=\"x-large\">●</span>"));
+            }
+            let (a, id, color) = (app.clone(), id.clone(), color.clone());
+            dot.connect_clicked(move |_| {
+                if a.act("color_space", json!({"space": id, "color": color})).is_some() {
+                    a.load(None);
+                    a.redraw_page();
+                }
+            });
+            dots.append(&dot);
+        }
+        line.append(&dots);
+        b.append(&line);
+    }
+    let add = soft("+ пространство");
+    add.set_halign(Align::Start);
+    let a = app.clone();
+    add.connect_clicked(move |_| crate::shell::add_space(&a));
+    b.append(&add);
+    b.upcast()
+}
+
+// --- поведение
+
+fn switch_line(title: &str, what: &str, on: bool, change: impl Fn(bool) + 'static) -> GBox {
+    let line = column(2);
+    line.add_css_class("line");
+    let r = row(8);
+    let t = label(title);
+    t.set_hexpand(true);
+    r.append(&t);
+    let sw = Switch::new();
+    sw.set_active(on);
+    sw.set_valign(Align::Center);
+    sw.connect_state_set(move |_, on| {
+        change(on);
+        glib::Propagation::Proceed
+    });
+    r.append(&sw);
+    line.append(&r);
+    if !what.is_empty() {
+        line.append(&muted(what));
+    }
+    line
+}
+
+fn behavior_view(app: &Rc<App>, holder: &GBox) {
+    let look = block();
+    look.append(&head("стол"));
+    let notify = config::settings().get("notify") != Some(&Value::Bool(false));
+    let a = app.clone();
+    look.append(&switch_line("Всплывающие уведомления", "просроченные задачи, батарея, диск", notify, move |on| {
+        run_plain(&a, "set_setting", json!({"key": "notify", "value": on}), None);
+    }));
+    holder.append(&look);
+    let sys = block();
+    sys.append(&head("система"));
+    sys.append(&muted("Чтение…"));
+    holder.append(&sys);
+    app.call_bg("controls", json!({}), move |app, done| {
+        if sys.root().is_none() {
+            return;
+        }
+        while let Some(c) = sys.last_child().filter(|c| c.is::<gtk4::Label>() && c.has_css_class("muted")) {
+            sys.remove(&c);
+        }
+        let Ok(found) = done else { return };
+        for name in ["Авто-яркость", "Не беспокоить", "Не засыпать"] {
+            let Some(t) = found["toggles"].as_array().into_iter().flatten().find(|t| t["name"] == name) else { continue };
+            let a = app.clone();
+            sys.append(&switch_line(name, "", t["on"].as_bool().unwrap_or(false), move |on| {
+                run_plain(&a, "control_toggle", json!({"name": name, "on": on}), None);
+            }));
+        }
+    });
+}
+
+// --- теги
+
+fn tags_view(app: &Rc<App>, holder: &GBox) {
+    holder.append(&muted("Чтение…"));
+    let spaces: Vec<(String, String)> = app.data.borrow()["spaces"].as_array().into_iter().flatten().map(|s| (text_of(s, "id"), text_of(s, "name"))).collect();
+    let (api, system, holder, app) = (app.api.clone(), app.system.clone(), holder.clone(), app.clone());
+    glib::spawn_future_local(async move {
+        let table = gio::spawn_blocking(move || search::tag_table(&api, &system, &spaces)).await.unwrap_or_default();
+        if holder.root().is_none() {
+            return;
+        }
+        crate::app::clear(&holder);
+        let b = block();
+        b.append(&head(&format!("теги · {}", table.len())));
+        b.append(&muted("Тег связывает объекты из разных разделов. Нажмите на него, чтобы увидеть всё помеченное. Если новое имя уже есть, теги объединятся."));
+        for (tag, kinds) in &table {
+            let line = row(8);
+            line.add_css_class("line");
+            let chip = button(&format!("#{tag}"));
+            chip.add_css_class("chip");
+            let (a, t) = (app.clone(), tag.clone());
+            chip.connect_clicked(move |_| {
+                a.set_flag("q", &format!("#{t}"));
+                a.show("search");
+            });
+            line.append(&chip);
+            let what = muted(&kinds.iter().map(|(k, n)| format!("{k}: {n}")).collect::<Vec<_>>().join(" · "));
+            what.set_hexpand(true);
+            line.append(&what);
+            let to = field(tag, "");
+            to.set_hexpand(false);
+            to.set_width_chars(16);
+            let rename: Rc<dyn Fn()> = {
+                let (a, old, to) = (app.clone(), tag.clone(), to.clone());
+                Rc::new(move || {
+                    let new = to.text().trim().trim_start_matches('#').to_string();
+                    if new.is_empty() || new == old {
+                        return;
+                    }
+                    let old = old.clone();
+                    a.call_bg("tag_rename", json!({"old": old, "new": new}), move |app, done| {
+                        if let Err(e) = done {
+                            return app.fail(&e);
+                        }
+                        app.call_bg("tag_rename_system", json!({"old": old, "new": new}), move |app, done| {
+                            match done {
+                                Ok(_) => app.toast(&format!("#{old} → #{new}"), false),
+                                Err(e) => app.fail(&e),
+                            }
+                            app.load(None);
+                            app.redraw_page();
+                        });
+                    });
+                })
+            };
+            let r = rename.clone();
+            on_enter(&to, move || r());
+            line.append(&to);
+            let ok = soft("переименовать");
+            ok.connect_clicked(move |_| rename());
+            line.append(&ok);
+            b.append(&line);
+        }
+        if table.is_empty() {
+            b.append(&muted("Тегов пока нет: добавьте #тег к задаче, заметке, желанию, долгу, серверу или проекту."));
+        }
+        holder.append(&b);
+    });
+}
+
+// --- значки в панели
+
+fn icons_view(app: &Rc<App>, data: &Value) -> Widget {
+    let b = block();
+    b.append(&head("значки в панели"));
+    if data["included"] != true {
+        b.append(&label(&format!("● waybar пока не читает файл замен: добавьте \"include\": [\"{}\"] в config.jsonc", text_of(data, "file"))));
+    }
+    b.append(&muted(&format!("Здесь можно заменить иконку любого приложения из трея. Правки применяются сразу, файл: {}", text_of(data, "file"))));
+    let apply = |app: &Rc<App>, id: String, icon: String| {
+        run(app, "tray_icon_set", json!({"id": id, "icon": icon}), Some("Значок заменён"), |_, _| {});
+    };
+    let items = data["items"].as_array().cloned().unwrap_or_default();
+    for item in &items {
+        let line = column(6);
+        line.add_css_class("line");
+        let id = text_of(item, "id");
+        let top = row(8);
+        let t = label(&text_of(item, "title"));
+        t.set_hexpand(true);
+        top.append(&t);
+        top.append(&muted(&format!("{id}{}", if item["running"] == true { "" } else { " · не запущено" })));
+        line.append(&top);
+        let own = text_of(item, "icon");
+        let native = text_of(item, "native");
+        line.append(&muted(&if own.is_empty() { format!("родная иконка{}", if native.is_empty() { String::new() } else { format!(": {native}") }) } else { "своя иконка".into() }));
+        let r = row(8);
+        let entry = field(&own, "файл .png/.svg или имя иконки из темы");
+        r.append(&entry);
+        let go: Rc<dyn Fn()> = {
+            let (a, id, e) = (app.clone(), id.clone(), entry.clone());
+            Rc::new(move || apply(&a, id.clone(), e.text().to_string()))
+        };
+        let g = go.clone();
+        on_enter(&entry, move || g());
+        let ok = main_button("применить");
+        ok.connect_clicked(move |_| go());
+        r.append(&ok);
+        if !own.is_empty() {
+            let reset = soft("сбросить");
+            let (a, id) = (app.clone(), id.clone());
+            reset.connect_clicked(move |_| run(&a, "tray_icon_reset", json!({"id": id}), Some("Родная иконка вернулась"), |_, _| {}));
+            r.append(&reset);
+        }
+        line.append(&r);
+        b.append(&line);
+    }
+    if items.is_empty() {
+        b.append(&muted("В трее пока ничего нет."));
+    }
+    b.append(&head("приложение, которого сейчас нет в трее"));
+    let r = row(8);
+    let id = field("", "код приложения: Happ");
+    let icon = field("", "файл или имя иконки");
+    r.append(&id);
+    r.append(&icon);
+    let add = soft("добавить");
+    let (a, i, c) = (app.clone(), id.clone(), icon.clone());
+    add.connect_clicked(move |_| apply(&a, i.text().trim().to_string(), c.text().to_string()));
+    r.append(&add);
+    b.append(&r);
+    let n = data["library"].as_array().map_or(0, Vec::len);
+    if n > 0 {
+        b.append(&muted(&format!("Свои значки лежат в ~/.config/sway/chernila/icons ({n})")));
+    }
+    b.upcast()
+}
+
+// --- клавиши
+
+fn keys_view() -> Widget {
+    let b = block();
+    b.append(&head("клавиши"));
+    for (key, what) in KEYS {
+        let r = row(10);
+        let k = label(key);
+        k.add_css_class("chip");
+        k.set_valign(Align::Center);
+        r.append(&k);
+        r.append(&muted(what));
+        b.append(&r);
+    }
+    b.upcast()
+}
+
+// --- отладка и журнал
+
+const LEVELS: [(&str, &str); 4] = [("debug", "всё"), ("info", "события и выше"), ("warn", "предупреждения и ошибки"), ("error", "только ошибки")];
+const LINES: [i64; 4] = [100, 300, 1000, 3000];
+
+fn log_args(app: &App) -> Value {
+    let level = app.flag("log-level");
+    json!({"lines": app.flag("log-lines").parse::<i64>().unwrap_or(300), "level": if level.is_empty() { "debug".to_string() } else { level }, "query": app.flag("log-q")})
+}
+
+fn copy(text: &str) {
+    if let Ok(mut child) = Command::new("wl-copy").stdin(Stdio::piped()).spawn() {
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(text.as_bytes());
+        }
+        let _ = child.wait();
+    }
+}
+
+fn debug_view(app: &Rc<App>) -> Widget {
+    let b = block();
+    b.append(&head("отладка и журнал"));
+    let debug = config::settings().get("debug") == Some(&Value::Bool(true));
+    let a = app.clone();
+    let line = switch_line("Режим отладки", "Пишет в журнал каждый запрос интерфейса с временем выполнения, команды системы, записи на диск и действия на экране. \
+        Включайте, чтобы найти причину, потом выключайте: файл растёт быстрее. Ошибки и медленные запросы пишутся всегда.", debug, move |on| {
+        run_plain(&a, "set_setting", json!({"key": "debug", "value": on}), Some(if on { "Режим отладки включён" } else { "Режим отладки выключен" }));
+    });
+    line.append(&muted("В журнале могут быть названия задач, адреса серверов и имена. Длинные тексты сокращаются, картинки и секреты не пишутся, \
+        но перед отправкой журнала кому-либо просмотрите его."));
+    b.append(&line);
+
+    let level = {
+        let v = app.flag("log-level");
+        if LEVELS.iter().any(|l| l.0 == v) { v } else { "debug".into() }
+    };
+    let lines: i64 = app.flag("log-lines").parse().ok().filter(|n| LINES.contains(n)).unwrap_or(300);
+    let query = app.flag("log-q");
+    let follow = app.flag("log-follow") != "off";
+
+    let view = TextView::new();
+    view.set_editable(false);
+    view.set_cursor_visible(false);
+    view.set_monospace(true);
+    view.set_wrap_mode(gtk4::WrapMode::WordChar);
+    view.add_css_class("log");
+    let buffer = view.buffer();
+    let tags = [("error", "#d14d41"), ("warn", "#d0a215")];
+    for (name, color) in tags {
+        buffer.create_tag(Some(name), &[("foreground", &color)]);
+    }
+    let scroll = ScrolledWindow::builder().child(&view).min_content_height(430).vexpand(true).build();
+    let info = muted("");
+    let asking = Rc::new(Cell::new(false));
+    let first = Rc::new(Cell::new(true));
+
+    let refresh: Rc<dyn Fn()> = {
+        let (app, buffer, scroll, info, asking, first) = (app.clone(), buffer.clone(), scroll.clone(), info.clone(), asking.clone(), first.clone());
+        Rc::new(move || {
+            if asking.get() {
+                return;
+            }
+            asking.set(true);
+            let args = log_args(&app);
+            let (buffer, scroll, info, asking, first) = (buffer.clone(), scroll.clone(), info.clone(), asking.clone(), first.clone());
+            app.call_bg("log_read", args, move |app, done| {
+                asking.set(false);
+                let got = match done {
+                    Ok(v) => v,
+                    Err(e) => return app.fail(&e),
+                };
+                let adj = scroll.vadjustment();
+                let stick = first.replace(false) || adj.value() + adj.page_size() >= adj.upper() - 40.0;
+                buffer.set_text("");
+                let entries = got["entries"].as_array().cloned().unwrap_or_default();
+                if entries.is_empty() {
+                    buffer.set_text("Записей нет.");
+                }
+                for e in &entries {
+                    let mut end = buffer.end_iter();
+                    let text = format!("{}\n", text_of(e, "text"));
+                    match text_of(e, "level").to_lowercase().as_str() {
+                        l @ ("error" | "warn") => buffer.insert_with_tags_by_name(&mut end, &text, &[l]),
+                        _ => buffer.insert(&mut end, &text),
+                    }
+                }
+                info.set_text(&format!("показано {} из {} · {} · {}", got["shown"], got["total"], text_of(&got, "size"), text_of(&got, "path")));
+                if stick {
+                    glib::idle_add_local_once(move || adj.set_value(adj.upper() - adj.page_size()));
+                }
+            });
+        })
+    };
+
+    let bar = row(8);
+    let levels = DropDown::new(Some(StringList::new(&LEVELS.map(|l| l.1))), gtk4::Expression::NONE);
+    levels.set_selected(LEVELS.iter().position(|l| l.0 == level).unwrap_or(0) as u32);
+    let (a, r) = (app.clone(), refresh.clone());
+    levels.connect_selected_notify(move |d| {
+        a.set_flag("log-level", LEVELS[d.selected() as usize].0);
+        r();
+    });
+    bar.append(&levels);
+    let counts = DropDown::new(Some(StringList::new(&LINES.map(|n| format!("{n} записей")).iter().map(String::as_str).collect::<Vec<_>>())), gtk4::Expression::NONE);
+    counts.set_selected(LINES.iter().position(|n| *n == lines).unwrap_or(1) as u32);
+    let (a, r) = (app.clone(), refresh.clone());
+    counts.connect_selected_notify(move |d| {
+        a.set_flag("log-lines", &LINES[d.selected() as usize].to_string());
+        r();
+    });
+    bar.append(&counts);
+    let q = Entry::builder().text(&query).placeholder_text("поиск по журналу").hexpand(true).build();
+    let (a, r, typing) = (app.clone(), refresh.clone(), Rc::new(Cell::new(0u32)));
+    q.connect_changed(move |e| {
+        a.set_flag("log-q", e.text().as_str());
+        let n = typing.get() + 1;
+        typing.set(n);
+        let (r, typing) = (r.clone(), typing.clone());
+        glib::timeout_add_local_once(Duration::from_millis(250), move || {
+            if typing.get() == n {
+                r();
+            }
+        });
+    });
+    bar.append(&q);
+    let check = gtk4::CheckButton::with_label("следить");
+    check.set_active(follow);
+    let a = app.clone();
+    check.connect_toggled(move |c| a.set_flag("log-follow", if c.is_active() { "on" } else { "off" }));
+    bar.append(&check);
+    let now = button("обновить");
+    let r = refresh.clone();
+    now.connect_clicked(move |_| r());
+    bar.append(&now);
+    let cp = button("копировать");
+    let a = app.clone();
+    cp.connect_clicked(move |_| {
+        let args = log_args(&a);
+        a.call_bg("log_read", args, |app, done| match done {
+            Ok(v) => {
+                let text = text_of(&v, "text");
+                copy(&text);
+                app.toast(&format!("Скопировано записей: {}", text.lines().count()), false);
+            }
+            Err(e) => app.fail(&e),
+        });
+    });
+    bar.append(&cp);
+    let (a, r, f) = (app.clone(), refresh.clone(), first.clone());
+    bar.append(&sure("очистить", "точно очистить?", move || {
+        let (r, f) = (r.clone(), f.clone());
+        a.call_bg("log_clear", json!({}), move |app, done| match done {
+            Ok(_) => {
+                f.set(true);
+                r();
+            }
+            Err(e) => app.fail(&e),
+        });
+    }));
+    b.append(&bar);
+    b.append(&scroll);
+    b.append(&info);
+
+    refresh();
+    let (weak, r, a) = (view.downgrade(), refresh, app.clone());
+    glib::timeout_add_local(Duration::from_secs(2), move || {
+        let Some(v) = weak.upgrade() else { return glib::ControlFlow::Break };
+        if v.is_mapped() && a.flag("log-follow") != "off" && !a.modal_open() {
+            r();
+        }
+        glib::ControlFlow::Continue
+    });
+    b.upcast()
+}

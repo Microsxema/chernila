@@ -87,3 +87,7 @@ window.desk button.hit, window.desk button.hit:backdrop { padding: 8px 12px; bor
 window.desk button.hit.on, window.desk button.hit.on:backdrop { background: #282726; }
 window.desk button.chip.on, window.desk button.chip.on:backdrop { background: #da702c; color: #1c1b1a; }
 .search button.chip, .search button.chip:backdrop { padding: 3px 10px; }
+window.desk button.swatch, window.desk button.swatch:backdrop { padding: 0 6px; min-height: 30px; border-radius: 8px; background: transparent; }
+window.desk button.swatch.on, window.desk button.swatch.on:backdrop { background: #403e3c; }
+.ok { color: #879a39; }
+textview.log, textview.log text { background: #141413; color: #cecdc3; font-size: 12px; padding: 6px; }

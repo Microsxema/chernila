@@ -359,3 +359,23 @@ pub fn page(app: &Rc<App>) -> Widget {
     });
     root.upcast()
 }
+
+/// Все теги с числом объектов по разделам; частые первыми (для настроек).
+pub(super) fn tag_table(api: &Api, system: &System, spaces: &[(String, String)]) -> Vec<(String, Vec<(&'static str, usize)>)> {
+    let mut table: HashMap<String, Vec<(&'static str, usize)>> = HashMap::new();
+    for i in collect(api, system, spaces) {
+        for t in &i.tags {
+            let kinds = table.entry(t.clone()).or_default();
+            match kinds.iter_mut().find(|k| k.0 == i.kind) {
+                Some(k) => k.1 += 1,
+                None => kinds.push((i.kind, 1)),
+            }
+        }
+    }
+    let mut all: Vec<_> = table.into_iter().collect();
+    all.sort_by(|a, b| {
+        let (x, y): (usize, usize) = (a.1.iter().map(|k| k.1).sum(), b.1.iter().map(|k| k.1).sum());
+        y.cmp(&x).then(a.0.cmp(&b.0))
+    });
+    all
+}

@@ -209,7 +209,7 @@ fn quiet(app: &Rc<App>) {
     app.overlay.add_overlay(&scrim);
 }
 
-fn add_space(app: &Rc<App>) {
+pub(crate) fn add_space(app: &Rc<App>) {
     let name = gtk4::Entry::builder().placeholder_text("название: клиент, проект, личное").build();
     let a = app.clone();
     let n = name.clone();
