@@ -49,7 +49,7 @@
 
 **Settings → Plugins → ⚙ → Install Plugin from Disk** → `jetbrains/chernila.jar`,
 перезапустить IDE, затем **Settings → Appearance → Theme → chernila**.
-Пересобрать после правок: `./jetbrains/build.py`.
+Пересобрать после правок: `cd rust && cargo run --release -p chernila-tools --bin jetbrains -- ../jetbrains/chernila.jar`.
 
 ## Доска для набросков
 
@@ -77,26 +77,14 @@
 Клавиши: `Super+I` — поиск поверх окон, `Super+ё` — поднять и опустить стол, `Esc` — опустить,
 `Super+Print` — выделить область экрана и положить снимок стикером на холст.
 
-Нужны `webkit2gtk-4.1` и `gtk-layer-shell`. Попробовать без установки: `python3 desk/app.py --window`.
-`CHERNILA_GPU=1 python3 desk/app.py` запускает вывод через видеокарту (по умолчанию он отключён: на некоторых Intel стол
+Нужны `cargo`, `gtk3`, `webkit2gtk-4.1` и `gtk-layer-shell`. Попробовать без установки: `cd rust && cargo run --release -p chernila-desk -- --window`.
+`CHERNILA_GPU=1 chernila-desk` запускает вывод через видеокарту (по умолчанию он отключён: на некоторых Intel стол
 показывается пустым). При первом запуске прежние списки проектов, серверов, туннелей и работы копируются в `~/Desk`,
 оригиналы не меняются.
 
-Устройство: `desk/app.py` — окно и мост между интерфейсом и Python, `desk/store.py` — данные и git, `desk/system.py` — система,
-`desk/journal.py` — журнал, `desk/ui/` — интерфейс (`js/` по разделам, `css/`). Проверки одной командой: `tests/run.sh`
-(логика, установка и откат на пустой домашней папке, сценарии в самом приложении в скрытом sway; нужен `wtype`).
-
-### Оболочка на Rust (ветка `rust-gtk`)
-
-Тот же интерфейс и те же данные, но без Python: ядро (`rust/core`) и окно (`rust/desk`) написаны на Rust.
-
-```sh
-./rust/switch.sh rust      # собрать, поставить и сделать автозапуском
-./rust/switch.sh python    # откат на Python-версию
-./rust/switch.sh status
-```
-
-Переключатель правит только конфиг sway (копия лежит рядом, `99-zz-chernila.conf.python-backup`) и перезапускает стол. Данные в `~/Desk` не меняются. Нужны `cargo`, `gtk3`, `webkit2gtk-4.1` и `gtk-layer-shell`. Проверки: `cd rust && cargo test`; весь интерфейс на Rust проверяется так же, как на Python: `DESK_BIN=rust/target/release/chernila-desk tests/test_ui_desk.sh`.
+Устройство: `rust/core` — данные, git и система (без интерфейса), `rust/desk` — окно с WebKit и мост к интерфейсу,
+`desk/ui/` — интерфейс (`js/` по разделам, `css/`), `rust/tools` — сборка тем GTK и JetBrains. Проверки одной командой:
+`tests/run.sh` (Rust-тесты, установка и откат на пустой домашней папке, сценарии в самом приложении в скрытом sway; нужен `grim`).
 
 ## Листы и чтение
 

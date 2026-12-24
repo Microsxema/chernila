@@ -16,11 +16,11 @@ cp -a "$tmp/home/.config" "$tmp/before"
 
 run install.sh
 run install.sh  # повторная установка не портит копию
-for f in app.py store.py system.py journal.py signals.py controls.py processes.py tunnels.py servers.py projects.py workdata.py ui/index.html ui/js/shell/main.js ui/js/pages/debts.js ui/css/base.css; do
+for f in chernila-desk ui/index.html ui/js/shell/main.js ui/js/pages/debts.js ui/css/base.css; do
     [ -f "$tmp/home/.config/sway/chernila/desk-app/$f" ] || { echo "не установлен desk-app/$f"; exit 1; }
 done
 conf=$tmp/home/.config/sway/config.d/99-zz-chernila.conf
-grep -q 'desk-app/app.py' "$conf" || { echo "в конфиге нет стола"; exit 1; }
+grep -q 'desk-app/chernila-desk' "$conf" || { echo "в конфиге нет стола"; exit 1; }
 if HOME=$tmp/home sway -C -c "$tmp/home/.config/sway/config" 2>&1 | grep -i 'overwriting.*chernila'; then echo "занятая клавиша"; exit 1; fi
 if HOME=$tmp/home sway -C -c "$tmp/home/.config/sway/config" 2>&1 | grep -i 'error'; then echo "ошибка в конфиге sway"; exit 1; fi
 run install.sh

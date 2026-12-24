@@ -27,4 +27,4 @@ if [ -z "${NO_RELOAD:-}" ] && command -v rnote >/dev/null; then
         gsettings reset com.github.flxzt.rnote "$k"
     done
 fi
-[ -n "${NO_RELOAD:-}" ] || pkill -f '^[^ ]*python3 [^ ]*sway/chernila/((stickers|panel|tunnels|tasks|desk|projects|agenda|work)|desk-app/app)\.py' || true
+[ -n "${NO_RELOAD:-}" ] || pkill -f '^[^ ]*(python3 [^ ]*sway/chernila/(stickers|panel|tunnels|tasks|desk|projects|agenda|work)\.py|sway/chernila/desk-app/(chernila-desk|app\.py))' || true

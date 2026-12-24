@@ -1,4 +1,4 @@
 [workspace]
-members = ["core", "desk"]
-exclude = ["proto-gtk"]
+members = ["core", "desk", "tools"]
+exclude = ["proto-gtk", "ui"]
 resolver = "2"
