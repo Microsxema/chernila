@@ -86,6 +86,18 @@
 `desk/journal.py` — журнал, `desk/ui/` — интерфейс (`js/` по разделам, `css/`). Проверки одной командой: `tests/run.sh`
 (логика, установка и откат на пустой домашней папке, сценарии в самом приложении в скрытом sway; нужен `wtype`).
 
+### Оболочка на Rust (ветка `rust-gtk`)
+
+Тот же интерфейс и те же данные, но без Python: ядро (`rust/core`) и окно (`rust/desk`) написаны на Rust.
+
+```sh
+./rust/switch.sh rust      # собрать, поставить и сделать автозапуском
+./rust/switch.sh python    # откат на Python-версию
+./rust/switch.sh status
+```
+
+Переключатель правит только конфиг sway (копия лежит рядом, `99-zz-chernila.conf.python-backup`) и перезапускает стол. Данные в `~/Desk` не меняются. Нужны `cargo`, `gtk3`, `webkit2gtk-4.1` и `gtk-layer-shell`. Проверки: `cd rust && cargo test`; весь интерфейс на Rust проверяется так же, как на Python: `DESK_BIN=rust/target/release/chernila-desk tests/test_ui_desk.sh`.
+
 ## Листы и чтение
 
 `~/Notes` можно открыть в Obsidian («Open folder as vault»): цвета темы, папки и пример
