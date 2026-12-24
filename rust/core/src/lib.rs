@@ -3,8 +3,10 @@
 //! Это перенос `desk/store.py`: формат файлов и сообщения об ошибках совпадают с Python-версией,
 //! чтобы обе читали и писали одну и ту же папку.
 
+pub mod api;
 pub mod config;
 pub mod files;
+pub mod journal;
 pub mod proc;
 pub mod projects;
 pub mod servers;
