@@ -1062,7 +1062,9 @@ pub fn page(app: &Rc<App>) -> Widget {
     let root = column(8);
     let tools = row(6);
     tools.add_css_class("canvas-tools");
-    root.append(&tools);
+    // кнопки живут в строке записи, справа от поля: отдельная строка холсту не нужна
+    drop_tools(app);
+    app.quick_row.append(&tools);
     let scroll = ScrolledWindow::builder().vexpand(true).hexpand(true).build();
     scroll.add_css_class("canvas");
     root.append(&scroll);
@@ -1152,4 +1154,15 @@ fn populate(app: &Rc<App>, scroll: &ScrolledWindow, tools: &GBox, width: i32, he
     }
     pins::refresh(app);
     pins::keep_fresh(app, &fixed);
+}
+
+/// Убирает кнопки холста из строки записи (на других страницах они не нужны).
+pub fn drop_tools(app: &Rc<App>) {
+    let mut child = app.quick_row.first_child();
+    while let Some(w) = child {
+        child = w.next_sibling();
+        if w.has_css_class("canvas-tools") {
+            app.quick_row.remove(&w);
+        }
+    }
 }

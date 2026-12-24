@@ -10,7 +10,7 @@ use crate::app::{label, App};
 mod common;
 mod debts;
 mod notes;
-mod overview;
+pub(crate) mod overview;
 mod projects;
 mod search;
 mod settings;

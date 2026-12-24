@@ -361,6 +361,9 @@ pub fn render(app: &Rc<App>) {
         child = w.next_sibling();
     }
     app.quick_row.set_visible(["overview", "tasks", "wish"].contains(&page.as_str()));
+    if page != "overview" {
+        crate::pages::overview::drop_tools(app);
+    }
     if page == "overview" {
         app.content.remove_css_class("blurable");
     } else {

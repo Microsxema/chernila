@@ -92,7 +92,7 @@ window.desk button.swatch.on, window.desk button.swatch.on:backdrop { background
 .ok { color: #879a39; }
 textview.log, textview.log text { background: #141413; color: #cecdc3; font-size: 12px; padding: 6px; }
 .canvas { background: #141413; border-radius: 12px; }
-.canvas-tools { padding: 0 0 2px 0; }
+.canvas-tools { padding: 0; }
 .card { background: #282726; border-radius: 10px; box-shadow: 5px 7px 0 #0a0909; }
 .card-head { padding: 8px 8px 6px 14px; color: #fffcf0; font-weight: 700; }
 .card-body { padding: 0 14px 14px 14px; }
