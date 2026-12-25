@@ -136,3 +136,11 @@ progressbar progress { min-width: 2px; }
 scale highlight { min-width: 8px; }
 .tight flowboxchild { padding: 0; }
 flowboxchild { padding: 0; }
+/* узкая полоса прокрутки без фона: не отделяет содержимое широкой серой дорожкой */
+scrolledwindow > scrollbar.vertical { background: transparent; min-width: 10px; margin: 0; padding: 0; }
+scrolledwindow > scrollbar.vertical > range > trough { background: transparent; min-width: 10px; border: none; }
+scrolledwindow > scrollbar.vertical > range > trough > slider { background: #403e3c; border-radius: 4px; min-width: 6px; margin: 2px; }
+scrolledwindow > scrollbar.vertical > range > trough > slider:hover { background: #575653; }
+scrolledwindow > scrollbar.horizontal { background: transparent; min-height: 10px; margin: 0; padding: 0; }
+scrolledwindow > scrollbar.horizontal > range > trough { background: transparent; min-height: 10px; border: none; }
+scrolledwindow > scrollbar.horizontal > range > trough > slider { background: #403e3c; border-radius: 4px; min-height: 6px; margin: 2px; }

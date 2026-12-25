@@ -46,15 +46,13 @@ fn microphone_on() -> bool {
 }
 
 /// Подпись, «включено ли», команда включения, команда выключения.
-pub const TOGGLES: [Toggle; 7] = [
+pub const TOGGLES: [Toggle; 6] = [
     Toggle { name: "Wi-Fi", state: || output("nmcli", &["radio", "wifi"]) == "enabled", on: &["nmcli", "radio", "wifi", "on"], off: &["nmcli", "radio", "wifi", "off"] },
     Toggle { name: "Bluetooth", state: bluetooth_on, on: &["rfkill", "unblock", "bluetooth"], off: &["rfkill", "block", "bluetooth"] },
     Toggle { name: "Не беспокоить", state: || output("makoctl", &["mode"]).contains("do-not-disturb"),
              on: &["makoctl", "mode", "-a", "do-not-disturb"], off: &["makoctl", "mode", "-r", "do-not-disturb"] },
     Toggle { name: "Тёплый свет", state: || !output("pgrep", &["-x", "wlsunset"]).is_empty(),
              on: &["/usr/share/sway/scripts/sunset.sh", "toggle"], off: &["/usr/share/sway/scripts/sunset.sh", "toggle"] },
-    Toggle { name: "Авто-яркость", state: || output("systemctl", &["--user", "is-active", "wluma"]) == "active",
-             on: &["systemctl", "--user", "enable", "--now", "wluma"], off: &["systemctl", "--user", "disable", "--now", "wluma"] },
     Toggle { name: "Не засыпать", state: no_sleep_on, on: &["inhibit-idle", "interactive"], off: &["inhibit-idle", "off"] },
     Toggle { name: "Микрофон", state: microphone_on, on: &["wpctl", "set-mute", SOURCE, "0"], off: &["wpctl", "set-mute", SOURCE, "1"] },
 ];

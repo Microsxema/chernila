@@ -52,7 +52,7 @@ mkdir -p "$cfg/foot"
 cp "$src/foot/foot-theme.ink.ini" "$cfg/foot/foot-theme.ini"
 mkdir -p "$cfg/nwg-wrapper"
 cp "$src/nwg/help.sh" "$src/nwg/style.css" "$cfg/nwg-wrapper/"
-cp "$src/sway/autobright.sh" "$src/sway/power.sh" "$src/sway/board.sh" "$src/sway/network.sh" "$src/sway/numbers.sh" "$cfg/sway/chernila/"
+cp "$src/sway/power.sh" "$src/sway/board.sh" "$src/sway/network.sh" "$src/sway/numbers.sh" "$cfg/sway/chernila/"
 mkdir -p "$cfg/sway/chernila/icons"
 for n in happ telegram flameshot; do
     rsvg-convert -w 64 -h 64 "$src/icons/$n.svg" -o "$cfg/sway/chernila/icons/$n.png"

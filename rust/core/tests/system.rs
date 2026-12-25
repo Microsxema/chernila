@@ -78,7 +78,7 @@ fn system_calls() {
     // переключатели: неизвестное имя ничего не делает, ответ имеет нужный вид
     s.call("control_slide", &json!({"name": "нет", "value": 5})).unwrap();
     let c = s.call("controls", &json!({})).unwrap();
-    assert_eq!(c["toggles"].as_array().unwrap().len(), 7);
+    assert_eq!(c["toggles"].as_array().unwrap().len(), 6);
     assert_eq!(c["sliders"][0]["name"], "Звук");
     assert_eq!(c["music"].as_array().unwrap().len(), 2);
 

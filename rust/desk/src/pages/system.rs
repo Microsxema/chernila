@@ -149,9 +149,14 @@ fn controls(app: &Rc<App>, data: &Value) -> Widget {
         n.set_xalign(0.0);
         let v = label(&format!("{}%", s["value"]));
         v.add_css_class("muted");
+        v.set_width_chars(4);
+        v.set_xalign(1.0);
         r.append(&n);
         r.append(&v);
-        block.append(&r);
+        // имя, процент и ползунок — одна группа с отступом от соседних строк
+        let group = column(6);
+        group.set_margin_top(8);
+        group.append(&r);
         let low = s["low"].as_f64().unwrap_or(0.0);
         let scale = gtk4::Scale::with_range(gtk4::Orientation::Horizontal, low, 100.0, 1.0);
         scale.set_draw_value(false);
@@ -166,7 +171,10 @@ fn controls(app: &Rc<App>, data: &Value) -> Widget {
                 }
             });
         });
-        block.append(&scale);
+        scale.set_margin_start(8);
+        scale.set_margin_end(8);
+        group.append(&scale);
+        block.append(&group);
     }
     let music: Vec<String> = data["music"].as_array().into_iter().flatten().filter_map(|m| m.as_str().map(String::from)).collect();
     let title = label(&music.first().map(|s| s.to_uppercase()).unwrap_or_else(|| "НИЧЕГО НЕ ВОСПРОИЗВОДИТСЯ".into()));

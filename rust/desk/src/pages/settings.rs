@@ -54,16 +54,23 @@ pub fn page(app: &Rc<App>) -> Widget {
     let holder = column(12);
     holder.set_hexpand(true);
     let scroll = ScrolledWindow::builder().child(&holder).hexpand(true).vexpand(true).hscrollbar_policy(gtk4::PolicyType::Never).overlay_scrolling(false).build();
+    // над прокруткой: то, что должно оставаться на виду (поиск по клавишам)
+    let bar = row(8);
+    bar.set_visible(false);
     match section.as_str() {
         "data" => fetch(app, &holder, "status", data_view),
         "spaces" => holder.append(&spaces_view(app)),
         "behavior" => behavior_view(app, &holder),
         "tags" => tags_view(app, &holder),
         "icons" => fetch(app, &holder, "tray_icons", icons_view),
-        "keys" => holder.append(&keys_view(app)),
+        "keys" => holder.append(&keys_view(app, &bar)),
         _ => holder.append(&debug_view(app)),
     }
-    page.append(&scroll);
+    let right = column(12);
+    right.set_hexpand(true);
+    right.append(&bar);
+    right.append(&scroll);
+    page.append(&right);
     page.upcast()
 }
 
@@ -90,7 +97,7 @@ fn fetch(app: &Rc<App>, holder: &GBox, method: &'static str, view: fn(&Rc<App>, 
             let spin = gtk4::Spinner::new();
             spin.start();
             wait.append(&spin);
-            wait.append(&muted("Читаю…"));
+            wait.append(&muted("Чтение…"));
             body.append(&wait);
         }
     }
@@ -110,7 +117,7 @@ fn fetch(app: &Rc<App>, holder: &GBox, method: &'static str, view: fn(&Rc<App>, 
             Err(e) if known.is_none() => {
                 // не только всплывающая ошибка: на странице остаётся причина и кнопка повторить
                 crate::app::clear(&body);
-                body.append(&muted(&format!("Не прочиталось: {e}")));
+                body.append(&muted(&format!("Не удалось прочитать: {e}")));
             }
             Err(e) => app.fail(&e),
         }
@@ -235,22 +242,76 @@ fn data_view(app: &Rc<App>, st: &Value) -> Widget {
     let sync_block = block();
     sync_block.append(&head("копия данных в закрытом репозитории"));
     let remote = text_of(st, "remote");
-    if remote.is_empty() {
-        sync_block.append(&muted("● данные хранятся только на этом компьютере"));
-        for step in ["1. Создайте на GitHub пустой репозиторий, обязательно Private (github.com/new).", "2. Скопируйте его SSH-адрес и вставьте ниже.",
-            "3. Нажмите «commit & push»."] {
-            sync_block.append(&label(step));
+    let files = st["changes"].as_array().cloned().unwrap_or_default();
+    let ahead = st["ahead"].as_i64().unwrap_or(0);
+    let pending = !files.is_empty() || ahead > 0;
+
+    // состояние и действия: что с копией сейчас и чем её отправить
+    let state = column(2);
+    state.add_css_class("line");
+    let top = row(8);
+    let status = label(if remote.is_empty() { "● Данные хранятся только на этом компьютере" } else { "● Репозиторий подключён" });
+    status.set_hexpand(true);
+    status.set_xalign(0.0);
+    status.add_css_class(if remote.is_empty() { "muted" } else { "ok" });
+    top.append(&status);
+    if !remote.is_empty() {
+        let pull = soft("⇣ Забрать");
+        pull.set_valign(Align::Center);
+        let a = app.clone();
+        pull.connect_clicked(move |_| sync(&a, "pull"));
+        top.append(&pull);
+    }
+    let push = main_button("⇡ commit & push");
+    push.set_valign(Align::Center);
+    let a = app.clone();
+    push.connect_clicked(move |_| sync(&a, "push"));
+    top.append(&push);
+    state.append(&top);
+    state.append(&muted(&match (pending, ahead) {
+        (false, _) => "Всё сохранено.".to_string(),
+        (true, 0) => "Есть изменения, которые ещё не отправлены.".to_string(),
+        (true, n) => format!("Есть изменения; неотправленных коммитов: {n}."),
+    }));
+    if pending {
+        let chips = row(6);
+        chips.set_margin_top(4);
+        for c in changes_of(&files) {
+            let l = label(&c);
+            l.add_css_class("chip");
+            chips.append(&l);
         }
+        state.append(&chips);
+    }
+    sync_block.append(&state);
+
+    // подключение: шаги только пока репозиторий не задан
+    if remote.is_empty() {
+        let steps = column(4);
+        steps.add_css_class("line");
+        let top = row(8);
+        let title = label("Как подключить");
+        title.set_hexpand(true);
+        title.set_xalign(0.0);
+        top.append(&title);
         let open = soft("открыть github.com/new");
-        open.set_halign(Align::Start);
+        open.set_valign(Align::Center);
         let a = app.clone();
         open.connect_clicked(move |_| run_plain(&a, "open", json!({"url": "https://github.com/new"}), None));
-        sync_block.append(&open);
-    } else {
-        let ok = label("● репозиторий подключён");
-        ok.add_css_class("ok");
-        sync_block.append(&ok);
+        top.append(&open);
+        steps.append(&top);
+        for step in ["1. Создайте на GitHub пустой репозиторий, обязательно Private.", "2. Скопируйте его SSH-адрес и вставьте ниже.", "3. Нажмите «commit & push»."] {
+            let l = muted(step);
+            l.set_xalign(0.0);
+            steps.append(&l);
+        }
+        sync_block.append(&steps);
     }
+
+    // адрес репозитория
+    let address = column(6);
+    address.add_css_class("line");
+    address.append(&label("Адрес репозитория"));
     let url = field(&remote, "git@github.com:логин/закрытый-репозиторий.git");
     let save_url: Rc<dyn Fn()> = {
         let (a, url) = (app.clone(), url.clone());
@@ -258,38 +319,17 @@ fn data_view(app: &Rc<App>, st: &Value) -> Widget {
     };
     let r = row(8);
     r.append(&url);
-    let save = main_button("сохранить адрес");
+    let save = main_button("Сохранить адрес");
     let s = save_url.clone();
     save.connect_clicked(move |_| s());
     on_enter(&url, move || save_url());
     r.append(&save);
-    sync_block.append(&r);
-    sync_block.append(&muted("Открытый репозиторий стол не примет. Паролей он не хранит, но всё из заметок уйдёт туда."));
-    let r = row(8);
-    let push = main_button("⇡ commit & push");
-    let a = app.clone();
-    push.connect_clicked(move |_| sync(&a, "push"));
-    r.append(&push);
-    if !remote.is_empty() {
-        let pull = soft("⇣ забрать");
-        let a = app.clone();
-        pull.connect_clicked(move |_| sync(&a, "pull"));
-        r.append(&pull);
-    }
-    sync_block.append(&r);
-    let files = st["changes"].as_array().cloned().unwrap_or_default();
-    let ahead = st["ahead"].as_i64().unwrap_or(0);
-    sync_block.append(&head(if files.is_empty() && ahead == 0 { "всё сохранено" } else { "ждёт отправки" }));
-    let r = row(6);
-    for c in changes_of(&files) {
-        let l = label(&c);
-        l.add_css_class("chip");
-        r.append(&l);
-    }
-    if ahead > 0 {
-        r.append(&muted(&format!("коммитов: {ahead}")));
-    }
-    sync_block.append(&r);
+    address.append(&r);
+    let warn = muted("Открытый репозиторий стол не примет. Паролей он не хранит, но всё из заметок уйдёт туда.");
+    warn.set_wrap(true);
+    warn.set_xalign(0.0);
+    address.append(&warn);
+    sync_block.append(&address);
     two.append(&sync_block);
 
     let data = block();
@@ -450,48 +490,37 @@ fn behavior_view(app: &Rc<App>, holder: &GBox) {
     look.append(&switch_line("Всплывающие уведомления", "просроченные задачи, батарея, диск", notify, move |on| {
         run_plain(&a, "set_setting", json!({"key": "notify", "value": on}), None);
     }));
+    // как переключатели рядом: название слева, заметная кнопка справа, пояснения под ними
     let reload = column(2);
     reload.add_css_class("line");
-    reload.append(&label("Перечитать данные"));
-    reload.append(&muted("заметки, задачи и панели заново с диска, если что-то поменяли снаружи"));
-    let again = soft("↻ перезагрузить");
-    again.set_halign(gtk4::Align::Start);
+    let top = row(8);
+    let title = label("Перечитать данные");
+    title.set_hexpand(true);
+    top.append(&title);
+    let again = main_button("↻ Перезагрузить");
+    again.set_valign(Align::Center);
     let a = app.clone();
     again.connect_clicked(move |_| {
         // заодно забываем всё, что стол держал в памяти, чтобы страницы прочитались заново
         crate::state::clear();
         a.load(None);
+        a.toast("Данные перечитаны", false);
     });
-    reload.append(&again);
+    top.append(&again);
+    reload.append(&top);
+    reload.append(&muted("Заметки, задачи и панели загружаются с диска заново."));
     let (entries, bytes) = crate::state::stats();
-    reload.append(&muted(&format!(
-        "Память стола: {entries} из {} записей, {} из {} КБ. Хранится только пока стол запущен.",
+    let memo = muted(&format!(
+        "Кэш: {entries} из {} записей, {} из {} КБ. Хранится до перезапуска стола.",
         crate::state::MAX_ENTRIES,
         bytes.div_ceil(1024),
         crate::state::MAX_TOTAL_BYTES / 1024
-    )));
+    ));
+    memo.set_wrap(true);
+    memo.set_xalign(0.0);
+    reload.append(&memo);
     look.append(&reload);
     holder.append(&look);
-    let sys = block();
-    sys.append(&head("система"));
-    sys.append(&muted("Чтение…"));
-    holder.append(&sys);
-    app.call_bg("controls", json!({}), move |app, done| {
-        if sys.root().is_none() {
-            return;
-        }
-        while let Some(c) = sys.last_child().filter(|c| c.is::<gtk4::Label>() && c.has_css_class("muted")) {
-            sys.remove(&c);
-        }
-        let Ok(found) = done else { return };
-        for name in ["Авто-яркость", "Не беспокоить", "Не засыпать"] {
-            let Some(t) = found["toggles"].as_array().into_iter().flatten().find(|t| t["name"] == name) else { continue };
-            let a = app.clone();
-            sys.append(&switch_line(name, "", t["on"].as_bool().unwrap_or(false), move |on| {
-                run_plain(&a, "control_toggle", json!({"name": name, "on": on}), None);
-            }));
-        }
-    });
 }
 
 // --- теги
@@ -639,7 +668,7 @@ fn icons_view(app: &Rc<App>, data: &Value) -> Widget {
 // --- клавиши
 
 /// Клавиши: всё, что настроено в sway (с режимами и подключёнными файлами), и клавиши самого стола. Список ищется по тексту.
-fn keys_view(app: &Rc<App>) -> Widget {
+fn keys_view(app: &Rc<App>, bar: &GBox) -> Widget {
     let home = std::env::var("HOME").unwrap_or_default();
     let mut groups: Vec<crate::swaykeys::Group> = crate::swaykeys::cached(&home);
     groups.push(crate::swaykeys::Group {
@@ -650,7 +679,8 @@ fn keys_view(app: &Rc<App>) -> Widget {
             .collect(),
     });
     let root = column(12);
-    let top = row(8);
+    bar.set_visible(true);
+    let top = bar;
     let find = Entry::builder().placeholder_text("найти сочетание или действие").hexpand(true).build();
     top.append(&find);
     // конфиг sway правят руками: кнопка читает его заново
@@ -662,7 +692,6 @@ fn keys_view(app: &Rc<App>) -> Widget {
         a.redraw_page();
     });
     top.append(&again);
-    root.append(&top);
     let mut parts: Vec<(GBox, Vec<(GBox, String)>)> = Vec::new();
     for g in groups {
         let b = block();
@@ -715,6 +744,100 @@ fn keys_view(app: &Rc<App>) -> Widget {
         }
     });
     root.upcast()
+}
+
+/// Сколько стол занимает в системе. Нужна, чтобы следить за утечками: память «куча» не должна расти без конца.
+fn process_block() -> GBox {
+    use crate::procstat as ps;
+    let b = block();
+    b.append(&head("процесс стола"));
+    let grid = gtk4::Grid::new();
+    grid.set_column_spacing(24);
+    grid.set_row_spacing(4);
+    let names = [
+        "Память всего",
+        "Куча стола",
+        "Библиотеки и файлы",
+        "Пик памяти",
+        "Потоки",
+        "Открытые файлы и сокеты",
+        "Процессорное время",
+        "Работает",
+        "Кэш стола",
+    ];
+    let values: Vec<gtk4::Label> = names
+        .iter()
+        .enumerate()
+        .map(|(i, n)| {
+            let name = muted(n);
+            name.set_xalign(0.0);
+            let value = label("");
+            value.set_xalign(0.0);
+            value.set_selectable(true);
+            grid.attach(&name, 0, i as i32, 1, 1);
+            grid.attach(&value, 1, i as i32, 1, 1);
+            value
+        })
+        .collect();
+    b.append(&grid);
+    let chart = label("");
+    chart.add_css_class("spark");
+    chart.set_xalign(0.0);
+    b.append(&muted("Куча за последний час, одна точка — 10 секунд. Устойчивый рост без возврата вниз указывает на утечку."));
+    b.append(&chart);
+    let trend = muted("");
+    trend.set_xalign(0.0);
+    b.append(&trend);
+    let leak = muted("");
+    leak.set_xalign(0.0);
+    leak.set_wrap(true);
+    b.append(&leak);
+
+    let update: Rc<dyn Fn()> = Rc::new(move || {
+        let s = ps::take();
+        let (entries, bytes) = crate::state::stats();
+        let shown = [
+            ps::mem(s.rss),
+            ps::mem(s.anon),
+            ps::mem(s.file),
+            ps::mem(s.peak),
+            s.threads.to_string(),
+            s.fds.to_string(),
+            ps::duration(s.cpu),
+            ps::duration(s.uptime),
+            format!("{entries} записей, {} КБ", bytes.div_ceil(1024)),
+        ];
+        for (l, v) in values.iter().zip(shown) {
+            l.set_text(&v);
+        }
+        let h = ps::history();
+        let anon: Vec<u64> = h.iter().map(|p| p.anon).collect();
+        chart.set_text(&format!("{}  сейчас {}", ps::spark(&anon, 60), ps::mem(s.anon)));
+        match ps::trend(&h, |p| p.anon) {
+            Some((delta, secs)) => {
+                let sign = if delta >= 0 { "+" } else { "−" };
+                trend.set_text(&format!("За {}: {sign}{}", ps::duration(secs), ps::mem(delta.unsigned_abs())));
+                let per_hour = delta as f64 * 3600.0 / secs.max(1.0);
+                // растёт заметно и давно: больше 20 МБ в час на окне не короче получаса
+                leak.set_text(if secs >= 1800.0 && per_hour > 20.0 * 1024.0 {
+                    "Куча растёт быстрее 20 МБ в час: возможна утечка памяти."
+                } else {
+                    ""
+                });
+            }
+            None => trend.set_text("Недостаточно данных: нужно не менее двух точек."),
+        }
+    });
+    update();
+    let (weak, u) = (b.downgrade(), update);
+    glib::timeout_add_local(Duration::from_secs(2), move || {
+        let Some(b) = weak.upgrade() else { return glib::ControlFlow::Break };
+        if b.is_mapped() {
+            u();
+        }
+        glib::ControlFlow::Continue
+    });
+    b
 }
 
 // --- отладка и журнал
@@ -895,5 +1018,8 @@ fn debug_view(app: &Rc<App>) -> Widget {
         }
         glib::ControlFlow::Continue
     });
-    b.upcast()
+    let root = column(12);
+    root.append(&process_block());
+    root.append(&b);
+    root.upcast()
 }

@@ -174,7 +174,13 @@ fn card_head(app: &Rc<App>, spec: &Spec) -> GBox {
         b.connect_clicked(move |_| open());
         head.append(&b);
     }
-    let hide = head_button("−", "скрыть с холста (вернуть: «скрытые»)");
+    // у задач и вишлиста нечего удалять (данные общие): их просто убирают с обзора этого пространства
+    let removable = remove_action(app, spec).is_some();
+    let hide = if removable {
+        head_button("−", "скрыть с холста (вернуть: «скрытые»)")
+    } else {
+        head_button("×", "убрать с обзора этого пространства: данные не удаляются, вернуть можно кнопкой «скрытые»")
+    };
     let (a, id) = (app.clone(), spec.id.clone());
     hide.connect_clicked(move |_| {
         save_place(&a, &id, None);

@@ -4,6 +4,7 @@ mod extras;
 mod md;
 mod media;
 mod pages;
+mod procstat;
 mod shell;
 mod state;
 mod swaykeys;
@@ -117,6 +118,7 @@ fn build(app: &Application, window_mode: bool) {
     });
     win.add_controller(drop);
     extras::start(&desk);
+    procstat::start();
 
     if !window_mode {
         watch_signals(desk.clone());

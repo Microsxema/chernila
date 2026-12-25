@@ -4,18 +4,18 @@
 window#waybar { background: transparent; color: #da702c; }
 tooltip { background: #100f0f; border: 1px solid #da702c; }
 tooltip label { color: #cecdc3; padding: 6px; }
-#network, #custom-power, #custom-menu, #workspaces, #mode, #custom-weather, #custom-idle_inhibitor, #custom-sunset, #custom-autobright, #backlight,
+#network, #custom-power, #custom-menu, #workspaces, #mode, #custom-weather, #custom-idle_inhibitor, #custom-sunset, #backlight,
 #language, #pulseaudio, #cpu, #temperature, #memory, #battery, #tray, #clock {
     background: #282726; color: #da702c; margin: 0 4px; padding: 0 11px; }
 #workspaces { padding: 0; }
 #workspaces button { color: #da702c; background: transparent; padding: 0 11px; box-shadow: none; text-shadow: none; }
 #workspaces button.focused { background: #da702c; color: #100f0f; }
 #workspaces button.urgent, #battery.critical:not(.charging) { background: #af3029; color: #fffcf0; }
-#custom-idle_inhibitor.on, #custom-sunset.on, #custom-autobright.on { background: #da702c; color: #100f0f; }
+#custom-idle_inhibitor.on, #custom-sunset.on { background: #da702c; color: #100f0f; }
 
 /* похожие значения объединены в блоки */
 #info, #screen, #sound, #system { background: #282726; margin: 0 4px; }
-#custom-weather, #language, #custom-idle_inhibitor, #custom-sunset, #custom-autobright, #backlight, #pulseaudio,
+#custom-weather, #language, #custom-idle_inhibitor, #custom-sunset, #backlight, #pulseaudio,
 #temperature, #cpu, #memory, #battery { margin: 0; }
 #custom-weather, #language { padding: 0 11px; }
 #backlight, #pulseaudio, #temperature, #cpu, #memory, #battery { padding: 0 15px 0 11px; }
