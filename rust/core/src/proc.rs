@@ -56,6 +56,7 @@ pub fn which(name: &str) -> Option<PathBuf> {
     std::env::split_paths(&paths).map(|p| p.join(name)).find(|p| is_executable(p))
 }
 
+/// Обычный файл с правом на запуск.
 pub fn is_executable(path: &std::path::Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     path.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)

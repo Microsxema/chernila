@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use crate::app::{button, column, label, row, text_of, App};
 use crate::md;
 
+/// Создать заметку «Новая заметка» и сразу открыть её на правку.
 pub fn new_note(app: &Rc<App>) {
     if let Some(name) = app.act("add_note", app.in_space(json!({"title": "Новая заметка"}))) {
         *app.note_name.borrow_mut() = name.as_str().map(String::from);
@@ -18,6 +19,7 @@ pub fn new_note(app: &Rc<App>) {
     }
 }
 
+/// Страница «Заметки»: список слева и открытая заметка справа.
 pub fn page(app: &Rc<App>) -> Widget {
     let data = app.data.borrow().clone();
     let notes = data["notes"].as_array().cloned().unwrap_or_default();
@@ -64,6 +66,7 @@ pub fn page(app: &Rc<App>) -> Widget {
     page.upcast()
 }
 
+/// Заметка: «читать» (оформление Markdown) или «править md»; правка сохраняется через 500 мс после последнего нажатия; есть вставка картинки из буфера и удаление.
 fn body(app: &Rc<App>, note: &Value) -> gtk4::Box {
     let editing = app.editing.get();
     let space = app.space();
@@ -198,6 +201,7 @@ pub fn insert_data_open(app: &Rc<App>, image: String) {
     insert_data(app, &name, image, None);
 }
 
+/// Сохранить картинку в папку заметок (метод `note_image`) и вставить в текст заметки строку `![снимок](путь)` в позицию курсора (или в конец).
 fn insert_data(app: &Rc<App>, name: &str, image: String, at: Option<i32>) {
     {
         let space = app.space();
@@ -207,7 +211,8 @@ fn insert_data(app: &Rc<App>, name: &str, image: String, at: Option<i32>) {
         };
         app.flush();
         app.load(None);
-        let text = app.data.borrow()["notes"].as_array().and_then(|l| l.iter().find(|n| text_of(n, "name") == name).map(|n| text_of(n, "text"))).unwrap_or_default();
+        let text =
+            app.data.borrow()["notes"].as_array().and_then(|l| l.iter().find(|n| text_of(n, "name") == name).map(|n| text_of(n, "text"))).unwrap_or_default();
         let chars: Vec<char> = text.chars().collect();
         let at = at.map(|a| (a.max(0) as usize).min(chars.len())).unwrap_or(chars.len());
         let (head, tail): (String, String) = (chars[..at].iter().collect(), chars[at..].iter().collect());

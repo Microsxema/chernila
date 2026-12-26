@@ -18,7 +18,11 @@ struct Ctx {
 fn title_entry(app: &Rc<App>, z: &ZoneD) -> Entry {
     let text = {
         let tags = common::tag_text(&z.tags);
-        if tags.is_empty() { z.title.clone() } else { format!("{} {tags}", z.title) }
+        if tags.is_empty() {
+            z.title.clone()
+        } else {
+            format!("{} {tags}", z.title)
+        }
     };
     let title = Entry::builder().text(&text).placeholder_text("название зоны #тег").build();
     title.add_css_class("zone-title");
@@ -71,6 +75,7 @@ fn zone_head(app: &Rc<App>, z: &ZoneD) -> (GBox, gtk4::Label, gtk4::Button) {
     (head, count, fold)
 }
 
+/// Создать окно зоны: рамка с названием, числом карточек, кнопками, перетаскиванием и изменением размера; свёрнутая зона рисуется только заголовком.
 pub(super) fn add_zone_widget(cv: &Rc<Cv>, fixed: &Fixed, z: &ZoneD) {
     let app = &cv.app;
     let ov = Overlay::new();
@@ -115,51 +120,67 @@ fn wire_move(ctx: &Ctx, head: &GBox) {
     let state: Rc<RefCell<Carry>> = Rc::new(RefCell::new(([0; 4], vec![])));
     let (begin, update, end) = (ctx.clone(), ctx.clone(), ctx.clone());
     let (st1, st2, st3) = (state.clone(), state.clone(), state);
-    dragger(head, &ctx.fixed, move || {
-        let Some(cv) = begin.cv.upgrade() else { return };
-        let carried = if begin.zn.folded { vec![] } else { cv.inside(&begin.zn.b.get()).into_iter().map(|c| { let b = c.b.get(); (c, b) }).collect() };
-        *st1.borrow_mut() = (begin.zn.b.get(), carried);
-    }, move |dx, dy| {
-        let Some(cv) = update.cv.upgrade() else { return };
-        let st = st2.borrow();
-        let (start, carried) = (&st.0, &st.1);
-        let left = carried.iter().map(|c| c.1[0]).chain([start[0]]).min().unwrap_or(0);
-        let top = carried.iter().map(|c| c.1[1]).chain([start[1]]).min().unwrap_or(0);
-        let side = (cv.width - 16 - start[0] - start[2]).max(-left);
-        let down = (view_top(&update.fixed) + cv.height - 16 - start[1] - start[3]).max(0);
-        let (mx, my) = ((dx as i32).clamp(-left, side), (dy as i32).clamp(-top, down));
-        update.zn.b.set([start[0] + mx, start[1] + my, start[2], start[3]]);
-        update.fixed.move_(&update.zn.w, (start[0] + mx) as f64, (start[1] + my) as f64);
-        for (c, b) in carried {
-            c.b.set([b[0] + mx, b[1] + my, b[2], b[3]]);
-            update.fixed.move_(&c.w, (b[0] + mx) as f64, (b[1] + my) as f64);
-        }
-    }, move |moved| {
-        let Some(cv) = end.cv.upgrade() else { return };
-        if !moved {
-            return;
-        }
-        let st = st3.borrow();
-        let now = end.zn.b.get();
-        let (mx, my) = (now[0] - st.0[0], now[1] - st.0[1]);
-        let a = &end.app;
-        save_zone(a, &end.zn.id, now);
-        for (c, _) in &st.1 {
-            save_place(a, &c.id, Some(c.b.get()));
-        }
-        if end.zn.folded {
-            // карточки свёрнутой зоны скрыты: переезжают на то же смещение, где бы ни лежали
-            for id in &end.zn.members {
-                let saved = box_of(&a.data.borrow()["canvas"][id.as_str()]);
-                if let Some(at) = saved.or_else(|| cv.defaults.get(id).copied()) {
-                    save_place(a, id, Some([at[0] + mx, at[1] + my, at[2], at[3]]));
+    dragger(
+        head,
+        &ctx.fixed,
+        move || {
+            let Some(cv) = begin.cv.upgrade() else { return };
+            let carried = if begin.zn.folded {
+                vec![]
+            } else {
+                cv.inside(&begin.zn.b.get())
+                    .into_iter()
+                    .map(|c| {
+                        let b = c.b.get();
+                        (c, b)
+                    })
+                    .collect()
+            };
+            *st1.borrow_mut() = (begin.zn.b.get(), carried);
+        },
+        move |dx, dy| {
+            let Some(cv) = update.cv.upgrade() else { return };
+            let st = st2.borrow();
+            let (start, carried) = (&st.0, &st.1);
+            let left = carried.iter().map(|c| c.1[0]).chain([start[0]]).min().unwrap_or(0);
+            let top = carried.iter().map(|c| c.1[1]).chain([start[1]]).min().unwrap_or(0);
+            let side = (cv.width - 16 - start[0] - start[2]).max(-left);
+            let down = (view_top(&update.fixed) + cv.height - 16 - start[1] - start[3]).max(0);
+            let (mx, my) = ((dx as i32).clamp(-left, side), (dy as i32).clamp(-top, down));
+            update.zn.b.set([start[0] + mx, start[1] + my, start[2], start[3]]);
+            update.fixed.move_(&update.zn.w, (start[0] + mx) as f64, (start[1] + my) as f64);
+            for (c, b) in carried {
+                c.b.set([b[0] + mx, b[1] + my, b[2], b[3]]);
+                update.fixed.move_(&c.w, (b[0] + mx) as f64, (b[1] + my) as f64);
+            }
+        },
+        move |moved| {
+            let Some(cv) = end.cv.upgrade() else { return };
+            if !moved {
+                return;
+            }
+            let st = st3.borrow();
+            let now = end.zn.b.get();
+            let (mx, my) = (now[0] - st.0[0], now[1] - st.0[1]);
+            let a = &end.app;
+            save_zone(a, &end.zn.id, now);
+            for (c, _) in &st.1 {
+                save_place(a, &c.id, Some(c.b.get()));
+            }
+            if end.zn.folded {
+                // карточки свёрнутой зоны скрыты: переезжают на то же смещение, где бы ни лежали
+                for id in &end.zn.members {
+                    let saved = box_of(&a.data.borrow()["canvas"][id.as_str()]);
+                    if let Some(at) = saved.or_else(|| cv.defaults.get(id).copied()) {
+                        save_place(a, id, Some([at[0] + mx, at[1] + my, at[2], at[3]]));
+                    }
                 }
             }
-        }
-        drop(st);
-        cv.recount();
-        cv.extent();
-    });
+            drop(st);
+            cv.recount();
+            cv.extent();
+        },
+    );
 }
 
 /// Растяжение зоны за уголок.
@@ -167,24 +188,30 @@ fn wire_resize(ctx: &Ctx, grip: &gtk4::Label) {
     let size0 = Rc::new(Cell::new([0, 0]));
     let (begin, update, end) = (ctx.clone(), ctx.clone(), ctx.clone());
     let (s1, s2) = (size0.clone(), size0);
-    dragger(grip, &ctx.fixed, move || {
-        if begin.cv.upgrade().is_some() {
-            s1.set([begin.zn.b.get()[2], begin.zn.b.get()[3]]);
-        }
-    }, move |dx, dy| {
-        let Some(cv) = update.cv.upgrade() else { return };
-        let b = update.zn.b.get();
-        let s = s2.get();
-        let room = (cv.width - 16 - b[0]).max(200);
-        let (w, h) = ((s[0] + dx as i32).clamp(200, room), (s[1] + dy as i32).max(120));
-        update.zn.b.set([b[0], b[1], w, h]);
-        update.zn.w.set_size_request(w, h);
-    }, move |moved| {
-        let Some(cv) = end.cv.upgrade() else { return };
-        if moved {
-            save_zone(&end.app, &end.zn.id, end.zn.b.get());
-            cv.recount();
-            cv.extent();
-        }
-    });
+    dragger(
+        grip,
+        &ctx.fixed,
+        move || {
+            if begin.cv.upgrade().is_some() {
+                s1.set([begin.zn.b.get()[2], begin.zn.b.get()[3]]);
+            }
+        },
+        move |dx, dy| {
+            let Some(cv) = update.cv.upgrade() else { return };
+            let b = update.zn.b.get();
+            let s = s2.get();
+            let room = (cv.width - 16 - b[0]).max(200);
+            let (w, h) = ((s[0] + dx as i32).clamp(200, room), (s[1] + dy as i32).max(120));
+            update.zn.b.set([b[0], b[1], w, h]);
+            update.zn.w.set_size_request(w, h);
+        },
+        move |moved| {
+            let Some(cv) = end.cv.upgrade() else { return };
+            if moved {
+                save_zone(&end.app, &end.zn.id, end.zn.b.get());
+                cv.recount();
+                cv.extent();
+            }
+        },
+    );
 }

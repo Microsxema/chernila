@@ -10,18 +10,22 @@ use super::common::{input, live, parse_tags, run, short, sure, tag_line, tag_tex
 use super::wish::money as money_in;
 use crate::app::{button, column, label, row, text_of, App};
 
+/// Страница «Долги».
 pub fn page(app: &Rc<App>) -> Widget {
     live(app, "debts", "debts", 0, view)
 }
 
+/// Сумма с валютой.
 fn fmt(value: f64, currency: &str) -> String {
     money_in(value, currency)
 }
 
+/// Число из поля записи.
 fn amount(d: &Value, key: &str) -> f64 {
     d[key].as_f64().unwrap_or(0.0)
 }
 
+/// Содержимое страницы: форма добавления («мне должны» / «я должен»), списки долгов; просроченным считается долг с прошедшим сроком и ненулевым остатком; возвращённые вынесены в отдельный блок.
 fn view(app: &Rc<App>, data: &Value) -> Widget {
     let items = data.as_array().cloned().unwrap_or_default();
     let today = chrono::Local::now().format("%Y-%m-%d").to_string();
@@ -38,7 +42,11 @@ fn view(app: &Rc<App>, data: &Value) -> Widget {
                 None => by.push((c, amount(d, "left"))),
             }
         }
-        if by.is_empty() { "—".to_string() } else { by.iter().map(|(c, v)| fmt(*v, c)).collect::<Vec<_>>().join(" · ") }
+        if by.is_empty() {
+            "—".to_string()
+        } else {
+            by.iter().map(|(c, v)| fmt(*v, c)).collect::<Vec<_>>().join(" · ")
+        }
     };
 
     let page = column(12);
@@ -70,7 +78,10 @@ fn view(app: &Rc<App>, data: &Value) -> Widget {
             });
         }
     };
-    let enter: Rc<dyn Fn()> = { let a = add.clone(); Rc::new(move || a("out")) };
+    let enter: Rc<dyn Fn()> = {
+        let a = add.clone();
+        Rc::new(move || a("out"))
+    };
     let form1 = row(8);
     form1.append(&input(app, "dwho", "с кем: имя или организация", Some(enter.clone())));
     form1.append(&input(app, "damount", "сумма: 5000 ₽ или 30 $", Some(enter.clone())));
@@ -115,6 +126,7 @@ fn view(app: &Rc<App>, data: &Value) -> Widget {
     page.upcast()
 }
 
+/// Строка долга: с кем, остаток из суммы, срок; открывается форма: «внести возврат», «закрыть полностью», «дал ещё» / «занял ещё», изменение полей.
 fn debt_row(app: &Rc<App>, d: &Value, late: bool) -> gtk4::Box {
     let id = text_of(d, "id");
     let mode = app.flag(&format!("debt-{id}"));
@@ -130,14 +142,18 @@ fn debt_row(app: &Rc<App>, d: &Value, late: bool) -> gtk4::Box {
     if let Some(t) = tag_line(app, &d["tags"]) {
         head.append(&t);
     }
-    let more: Vec<String> = d["more"].as_array().into_iter().flatten().map(|m| format!("{} {}", fmt(amount(m, "amount"), &currency), short(&text_of(m, "date")))).collect();
+    let more: Vec<String> =
+        d["more"].as_array().into_iter().flatten().map(|m| format!("{} {}", fmt(amount(m, "amount"), &currency), short(&text_of(m, "date")))).collect();
     let due = text_of(d, "due");
     let meta: Vec<String> = [
         text_of(d, "note"),
         format!("с {}", short(&text_of(d, "date"))),
         if more.is_empty() { String::new() } else { format!("добавлено: {}", more.join(", ")) },
         if due.is_empty() { String::new() } else { format!("{}{}", if late { "срок вышел " } else { "вернуть до " }, short(&due)) },
-    ].into_iter().filter(|s| !s.is_empty()).collect();
+    ]
+    .into_iter()
+    .filter(|s| !s.is_empty())
+    .collect();
     let m = label(&meta.join(" · "));
     m.add_css_class("muted");
     m.set_hexpand(true);
@@ -165,7 +181,15 @@ fn debt_row(app: &Rc<App>, d: &Value, late: bool) -> gtk4::Box {
         let (app, id, d, mode) = (app.clone(), id.clone(), d.clone(), mode.clone());
         Rc::new(move |next: &str| {
             let key = format!("debt-{id}");
-            app.clear_drafts(&["pay", "more", "ew", "ea", "en", "ed", "et"].iter().map(|k| format!("{k}{id}")).collect::<Vec<_>>().iter().map(String::as_str).collect::<Vec<_>>());
+            app.clear_drafts(
+                &["pay", "more", "ew", "ea", "en", "ed", "et"]
+                    .iter()
+                    .map(|k| format!("{k}{id}"))
+                    .collect::<Vec<_>>()
+                    .iter()
+                    .map(String::as_str)
+                    .collect::<Vec<_>>(),
+            );
             if !next.is_empty() && next != mode {
                 app.set_flag(&key, next);
                 if next == "edit" {
@@ -229,7 +253,13 @@ fn debt_row(app: &Rc<App>, d: &Value, late: bool) -> gtk4::Box {
     match mode.as_str() {
         "pay" => {
             let (a, did) = (app.clone(), id.clone());
-            let pay = go("pay_debt", Rc::new({ let (a, did) = (a.clone(), did.clone()); move || json!({"debt": did, "amount": a.draft(&format!("pay{did}"))}) }));
+            let pay = go(
+                "pay_debt",
+                Rc::new({
+                    let (a, did) = (a.clone(), did.clone());
+                    move || json!({"debt": did, "amount": a.draft(&format!("pay{did}"))})
+                }),
+            );
             form.append(&input(app, &format!("pay{id}"), &format!("сколько вернули (осталось {})", fmt(left, &currency)), Some(pay.clone())));
             let ok = button("внести возврат");
             ok.add_css_class("main");
@@ -238,15 +268,32 @@ fn debt_row(app: &Rc<App>, d: &Value, late: bool) -> gtk4::Box {
             form.append(&ok);
             let all = button("закрыть полностью");
             all.add_css_class("soft");
-            let full = go("pay_debt", Rc::new({ let did = did.clone(); move || json!({"debt": did, "amount": left.to_string()}) }));
+            let full = go(
+                "pay_debt",
+                Rc::new({
+                    let did = did.clone();
+                    move || json!({"debt": did, "amount": left.to_string()})
+                }),
+            );
             all.connect_clicked(move |_| full());
             form.append(&all);
             line.append(&form);
         }
         "more" => {
             let (a, did) = (app.clone(), id.clone());
-            let more = go("more_debt", Rc::new({ let (a, did) = (a.clone(), did.clone()); move || json!({"debt": did, "amount": a.draft(&format!("more{did}"))}) }));
-            form.append(&input(app, &format!("more{id}"), if text_of(d, "direction") == "out" { "сколько занял ещё" } else { "сколько дал ещё" }, Some(more.clone())));
+            let more = go(
+                "more_debt",
+                Rc::new({
+                    let (a, did) = (a.clone(), did.clone());
+                    move || json!({"debt": did, "amount": a.draft(&format!("more{did}"))})
+                }),
+            );
+            form.append(&input(
+                app,
+                &format!("more{id}"),
+                if text_of(d, "direction") == "out" { "сколько занял ещё" } else { "сколько дал ещё" },
+                Some(more.clone()),
+            ));
             let ok = button("записать");
             ok.add_css_class("main");
             ok.connect_clicked(move |_| more());
@@ -255,11 +302,15 @@ fn debt_row(app: &Rc<App>, d: &Value, late: bool) -> gtk4::Box {
         }
         "edit" => {
             let (a, did) = (app.clone(), id.clone());
-            let save = go("edit_debt", Rc::new(move || {
-                let g = |p: &str| a.draft(&format!("{p}{did}"));
-                json!({"debt": did, "who": g("ew"), "amount": g("ea"), "note": g("en"), "due": g("ed"), "tags": g("et")})
-            }));
-            for (p, ph) in [("ew", "с кем"), ("ea", "вся сумма долга"), ("en", "примечание"), ("ed", "вернуть до: 2027-01-31"), ("et", "теги: #проект #клиент")] {
+            let save = go(
+                "edit_debt",
+                Rc::new(move || {
+                    let g = |p: &str| a.draft(&format!("{p}{did}"));
+                    json!({"debt": did, "who": g("ew"), "amount": g("ea"), "note": g("en"), "due": g("ed"), "tags": g("et")})
+                }),
+            );
+            for (p, ph) in [("ew", "с кем"), ("ea", "вся сумма долга"), ("en", "примечание"), ("ed", "вернуть до: 2027-01-31"), ("et", "теги: #проект #клиент")]
+            {
                 form.append(&input(app, &format!("{p}{id}"), ph, Some(save.clone())));
             }
             let ok = button("сохранить");

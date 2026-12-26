@@ -6,9 +6,10 @@ use gtk4::prelude::*;
 use gtk4::{gdk, glib, Align, DragSource, DropTarget, Entry, ScrolledWindow, StringList, Widget};
 use serde_json::{json, Value};
 
-use crate::app::{button, clear, column, label, row, text_of, App};
+use crate::app::{button, column, label, row, text_of, App};
 use crate::shell::due_text;
 
+/// Страница «Задачи»: кнопки режима правки колонок в строке записи и сама доска.
 pub fn page(app: &Rc<App>) -> Widget {
     let page = column(8);
     // кнопки живут в строке записи, справа от поля, как на обзоре: отдельная строка доске не нужна
@@ -45,6 +46,7 @@ pub fn page(app: &Rc<App>) -> Widget {
     page.upcast()
 }
 
+/// Доска задач с колонками; в режиме правки колонки можно переименовывать, двигать, добавлять и удалять. Используется и на странице, и в карточке на обзоре.
 pub(super) fn board(app: &Rc<App>) -> Widget {
     let edit = app.editing_columns.get();
     let data = app.data.borrow().clone();
@@ -62,7 +64,10 @@ pub(super) fn board(app: &Rc<App>) -> Widget {
     for (i, c) in columns.iter().enumerate() {
         let id = text_of(c, "id");
         let mut mine: Vec<&Value> = tasks.iter().filter(|t| text_of(t, "column") == id).collect();
-        mine.sort_by_key(|t| match text_of(t, "due") { d if d.is_empty() => "9".to_string(), d => d });
+        mine.sort_by_key(|t| match text_of(t, "due") {
+            d if d.is_empty() => "9".to_string(),
+            d => d,
+        });
         let col = column(0);
         col.add_css_class("column");
         if id == "done" {
@@ -108,6 +113,7 @@ pub(super) fn board(app: &Rc<App>) -> Widget {
     boardbox.upcast()
 }
 
+/// Заголовок колонки в режиме правки: название (сохраняется по Enter и при уходе из поля), «←» «→» меняют порядок, «×» удаляет со вторым нажатием; колонка «done» не удаляется.
 fn column_head(c: &Value, i: usize, count: usize, columns: &[Value], save: impl Fn(Vec<Value>) + Clone + 'static) -> gtk4::Box {
     let head = row(6);
     head.set_margin_bottom(8);
@@ -121,7 +127,18 @@ fn column_head(c: &Value, i: usize, count: usize, columns: &[Value], save: impl 
             if now == old || now.trim().is_empty() {
                 return;
             }
-            s(cols.iter().map(|x| if text_of(x, "id") == id { let mut y = x.clone(); y["name"] = now.clone().into(); y } else { x.clone() }).collect());
+            s(cols
+                .iter()
+                .map(|x| {
+                    if text_of(x, "id") == id {
+                        let mut y = x.clone();
+                        y["name"] = now.clone().into();
+                        y
+                    } else {
+                        x.clone()
+                    }
+                })
+                .collect());
         })
     };
     let r = rename.clone();
@@ -169,6 +186,7 @@ fn column_head(c: &Value, i: usize, count: usize, columns: &[Value], save: impl 
     head
 }
 
+/// Карточка задачи: название, срок (просроченный подсвечивается, кроме выполненных) и теги; щелчок открывает правку, перетаскивание на другую колонку переносит задачу.
 fn card(app: &Rc<App>, task: &Value) -> gtk4::Box {
     let node = column(0);
     node.add_css_class("task");
@@ -202,6 +220,7 @@ fn card(app: &Rc<App>, task: &Value) -> gtk4::Box {
     node
 }
 
+/// Окно правки задачи: название, колонка, срок («2026-12-31 18:00»), теги; удаление со вторым нажатием.
 pub fn edit(app: &Rc<App>, task: &Value) {
     let data = app.data.borrow().clone();
     let columns = data["columns"].as_array().cloned().unwrap_or_default();
@@ -211,7 +230,10 @@ pub fn edit(app: &Rc<App>, task: &Value) {
     let list = StringList::new(&names.iter().map(String::as_str).collect::<Vec<_>>());
     let place = gtk4::DropDown::new(Some(list), gtk4::Expression::NONE);
     place.set_selected(columns.iter().position(|c| text_of(c, "id") == text_of(task, "column")).unwrap_or(0) as u32);
-    let tags = Entry::builder().text(task["tags"].as_array().into_iter().flatten().filter_map(|t| t.as_str().map(|s| format!("#{s}"))).collect::<Vec<_>>().join(" ")).placeholder_text("теги: #проект #клиент").build();
+    let tags = Entry::builder()
+        .text(task["tags"].as_array().into_iter().flatten().filter_map(|t| t.as_str().map(|s| format!("#{s}"))).collect::<Vec<_>>().join(" "))
+        .placeholder_text("теги: #проект #клиент")
+        .build();
     let (a, task) = (app.clone(), task.clone());
     app.modal(move |b| {
         let field = |name: &str, w: &Widget| {
@@ -270,17 +292,15 @@ pub fn edit(app: &Rc<App>, task: &Value) {
             x.close_modal();
             let words: Vec<String> = regex::Regex::new(r"[\p{L}\d_-]+").unwrap().find_iter(&tags.text()).map(|m| m.as_str().to_lowercase()).collect();
             let column = cols.get(place.selected() as usize).map(|c| text_of(c, "id")).unwrap_or_default();
-            x.act("update_task", x.in_space(json!({"task": t["id"], "title": title.text().to_string(), "column": column,
-                "due": due.text().trim().replacen(' ', "T", 1), "tags": words})));
+            x.act(
+                "update_task",
+                x.in_space(json!({"task": t["id"], "title": title.text().to_string(), "column": column,
+                "due": due.text().trim().replacen(' ', "T", 1), "tags": words})),
+            );
         });
         buttons.append(&delete);
         buttons.append(&cancel);
         buttons.append(&save);
         b.append(&buttons);
     });
-}
-
-#[allow(dead_code)]
-fn _unused(c: &gtk4::Box) {
-    clear(c)
 }

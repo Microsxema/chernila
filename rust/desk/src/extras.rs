@@ -13,24 +13,30 @@ use serde_json::{json, Value};
 
 use crate::app::{button, column, label, row, text_of, App};
 
+/// Названия месяцев для календаря.
 const MONTHS: [&str; 12] = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"];
+/// Короткие названия месяцев.
 const SHORT_MONTHS: [&str; 12] = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
 
 // --- календарь
 
+/// Сколько дней в месяце.
 fn days_in(year: i32, month: u32) -> u32 {
     let next = if month == 12 { NaiveDate::from_ymd_opt(year + 1, 1, 1) } else { NaiveDate::from_ymd_opt(year, month + 1, 1) };
     next.and_then(|n| n.pred_opt()).map_or(30, |d| d.day())
 }
 
+/// Открыть календарь на текущем месяце.
 pub fn calendar_today(app: &Rc<App>) {
     let now = Local::now().date_naive();
     calendar(app, now.year(), now.month(), now.format("%Y-%m-%d").to_string());
 }
 
+/// Календарь месяца: дни со сроками задач отмечены, выбранный день показывает свои задачи.
 pub fn calendar(app: &Rc<App>, year: i32, month: u32, chosen: String) {
     let data = app.data.borrow().clone();
-    let due: Vec<Value> = data["tasks"].as_array().into_iter().flatten().filter(|t| !text_of(t, "due").is_empty() && text_of(t, "column") != "done").cloned().collect();
+    let due: Vec<Value> =
+        data["tasks"].as_array().into_iter().flatten().filter(|t| !text_of(t, "due").is_empty() && text_of(t, "column") != "done").cloned().collect();
     let today = Local::now().date_naive().format("%Y-%m-%d").to_string();
     let a = app.clone();
     app.modal(move |b| {
@@ -129,20 +135,26 @@ pub fn calendar(app: &Rc<App>, year: i32, month: u32, chosen: String) {
 
 // --- уведомления
 
+/// Файл, где помнится, какие уведомления уже прочитаны: ~/.local/state/chernila/tray-read.
 fn state_file() -> PathBuf {
-    let base = std::env::var_os("XDG_STATE_HOME").filter(|p| !p.is_empty()).map(PathBuf::from)
+    let base = std::env::var_os("XDG_STATE_HOME")
+        .filter(|p| !p.is_empty())
+        .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/state"));
     base.join("chernila/tray-read")
 }
 
+/// Номер последнего прочитанного уведомления.
 fn read_until() -> i64 {
     std::fs::read_to_string(state_file()).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0)
 }
 
+/// Уведомления из последнего ответа ядра (кэш страницы).
 fn items_of(app: &Rc<App>) -> Vec<Value> {
     app.cache.borrow().get("tray").and_then(|v| v["items"].as_array().cloned()).unwrap_or_default()
 }
 
+/// Кнопка «уведомления» в левой панели.
 fn bell(app: &Rc<App>) -> Option<gtk4::Button> {
     let mut child = app.common.first_child();
     while let Some(w) = child {
@@ -154,6 +166,7 @@ fn bell(app: &Rc<App>) -> Option<gtk4::Button> {
     None
 }
 
+/// Обновить кнопку уведомлений: число непрочитанных.
 fn update_bell(app: &Rc<App>) {
     let until = read_until();
     let unread = items_of(app).iter().filter(|i| i["n"].as_i64().unwrap_or(0) > until).count();
@@ -167,6 +180,7 @@ fn update_bell(app: &Rc<App>) {
     }
 }
 
+/// Прочитать уведомления в фоне и обновить кнопку.
 pub fn refresh_tray(app: &Rc<App>) {
     app.call_bg("notifications", json!({}), |app, done| {
         if let Ok(v) = done {
@@ -176,6 +190,7 @@ pub fn refresh_tray(app: &Rc<App>) {
     });
 }
 
+/// Время уведомления для показа; для старых без времени «раньше».
 fn when(iso: &str) -> String {
     if iso.len() < 16 {
         return "раньше".into();
@@ -189,6 +204,7 @@ fn when(iso: &str) -> String {
     format!("{day} {}, {time}", SHORT_MONTHS[month.clamp(1, 12) - 1])
 }
 
+/// Окно со списком уведомлений; открытие отмечает их прочитанными.
 pub fn tray(app: &Rc<App>) {
     let seen = read_until();
     let items = items_of(app);
@@ -233,7 +249,14 @@ pub fn tray(app: &Rc<App>) {
                 card.add_css_class("fresh");
             }
             let top = row(8);
-            let who = label(&{ let n = text_of(item, "app"); if n.is_empty() { "система".to_string() } else { n } });
+            let who = label(&{
+                let n = text_of(item, "app");
+                if n.is_empty() {
+                    "система".to_string()
+                } else {
+                    n
+                }
+            });
             who.add_css_class("muted");
             who.set_hexpand(true);
             top.append(&who);
@@ -273,6 +296,7 @@ pub fn tray(app: &Rc<App>) {
 
 // --- режим стримера и размер текста
 
+/// Включить или выключить режим стримера (скрывает адреса, суммы и тексты); при `save` запоминает в настройках.
 pub fn set_stream(app: &Rc<App>, on: bool, save: bool) {
     if on {
         app.window.add_css_class("stream");
@@ -303,12 +327,14 @@ pub fn set_stream(app: &Rc<App>, on: bool, save: bool) {
     }
 }
 
+/// Переключить режим стримера.
 pub fn toggle_stream(app: &Rc<App>) {
     let on = app.window.has_css_class("stream");
     set_stream(app, !on, true);
 }
 
 thread_local! {
+    /// Стиль размера основного текста; один на всю программу.
     static ZOOM: gtk4::CssProvider = {
         let p = gtk4::CssProvider::new();
         if let Some(d) = gdk::Display::default() {
@@ -324,6 +350,7 @@ pub fn apply_zoom(zoom: f64) {
     ZOOM.with(|p| p.load_from_data(&format!("window.desk {{ font-size: {:.1}px; }}", 14.0 * z)));
 }
 
+/// Запуск дополнений: масштаб, режим стримера и опрос уведомлений раз в 5 секунд.
 pub fn start(app: &Rc<App>) {
     let settings = config::settings();
     apply_zoom(settings.get("zoom").and_then(Value::as_f64).unwrap_or(1.0));
@@ -340,14 +367,16 @@ pub fn start(app: &Rc<App>) {
 
 // --- перетаскивание файлов
 
+/// Перетащенные в окно файлы: картинки идут на холст (стикер), в вишлист или в открытую заметку.
 pub fn drop_files(app: &Rc<App>, files: Vec<PathBuf>) {
     let page = app.page_name();
     if !["wish", "notes", "overview"].contains(&page.as_str()) {
         return app.toast("Картинки кладутся на холст, в вишлист или в заметку", true);
     }
-    let images: Vec<PathBuf> = files.into_iter().filter(|p| {
-        p.extension().is_some_and(|e| ["png", "jpg", "jpeg", "webp", "gif", "bmp"].contains(&e.to_string_lossy().to_lowercase().as_str()))
-    }).collect();
+    let images: Vec<PathBuf> = files
+        .into_iter()
+        .filter(|p| p.extension().is_some_and(|e| ["png", "jpg", "jpeg", "webp", "gif", "bmp"].contains(&e.to_string_lossy().to_lowercase().as_str())))
+        .collect();
     if images.is_empty() {
         return app.toast("Перетащите файл картинки (или Ctrl+V)", true);
     }
@@ -366,6 +395,7 @@ pub fn drop_files(app: &Rc<App>, files: Vec<PathBuf>) {
 
 // --- снимок области экрана (--shot)
 
+/// Файл в каталоге времени выполнения ($XDG_RUNTIME_DIR, иначе /tmp).
 fn runtime(name: &str) -> PathBuf {
     PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").filter(|p| !p.is_empty()).unwrap_or_else(|| "/tmp".into())).join(format!("chernila-{name}"))
 }

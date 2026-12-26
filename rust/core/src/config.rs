@@ -7,16 +7,20 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
+/// Допустимые масштабы интерфейса: 90%, 100%, 115%, 130%.
 pub const ZOOMS: [f64; 4] = [0.9, 1.0, 1.15, 1.3];
 
+/// Домашняя папка пользователя.
 fn home() -> PathBuf {
     PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
 }
 
+/// Файл настроек этого компьютера: ~/.config/chernila/desk.json (не в папке данных, не попадает в git).
 pub fn config_file() -> PathBuf {
     home().join(".config/chernila/desk.json")
 }
 
+/// Прочитать файл настроек; нет файла или не объект — None.
 fn read_config() -> Option<Obj> {
     match serde_json::from_str::<Value>(&fs::read_to_string(config_file()).ok()?).ok()? {
         Value::Object(o) => Some(o),
@@ -45,12 +49,23 @@ pub fn settings() -> Obj {
 struct Spaced;
 
 impl serde_json::ser::Formatter for Spaced {
+    /// Формат JSON, как у Python: элементы через «, ».
     fn begin_array_value<W: ?Sized + Write>(&mut self, w: &mut W, first: bool) -> io::Result<()> {
-        if first { Ok(()) } else { w.write_all(b", ") }
+        if first {
+            Ok(())
+        } else {
+            w.write_all(b", ")
+        }
     }
+    /// Ключи объекта через «, ».
     fn begin_object_key<W: ?Sized + Write>(&mut self, w: &mut W, first: bool) -> io::Result<()> {
-        if first { Ok(()) } else { w.write_all(b", ") }
+        if first {
+            Ok(())
+        } else {
+            w.write_all(b", ")
+        }
     }
+    /// Ключ и значение через «: ».
     fn begin_object_value<W: ?Sized + Write>(&mut self, w: &mut W) -> io::Result<()> {
         w.write_all(b": ")
     }
@@ -63,11 +78,9 @@ pub fn to_text_spaced<T: serde::Serialize + ?Sized>(data: &T) -> Result<String> 
     Ok(String::from_utf8_lossy(&out).into_owned())
 }
 
+/// Сохранить одну настройку (data, notify, stream, debug, zoom); других ключей и типов значений не принимает.
 pub fn save_setting(key: &str, value: &Value) -> Result<()> {
-    let allowed = matches!(
-        (key, value),
-        ("data", Value::String(_)) | ("notify" | "stream" | "debug", Value::Bool(_)) | ("zoom", Value::Number(_))
-    );
+    let allowed = matches!((key, value), ("data", Value::String(_)) | ("notify" | "stream" | "debug", Value::Bool(_)) | ("zoom", Value::Number(_)));
     if !allowed {
         return Err(Problem::new("Неизвестная настройка"));
     }
@@ -111,6 +124,7 @@ fn resolve(path: &Path) -> PathBuf {
     }
 }
 
+/// Рекурсивно скопировать папку.
 fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
     fs::create_dir_all(to)?;
     for entry in fs::read_dir(from)? {

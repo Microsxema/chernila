@@ -22,13 +22,18 @@ macro_rules! re {
     };
 }
 
+// #тег в тексте: слово после «#», перед которым пробел или начало строки.
 re!(TAG, r"(?<!\S)#([\w-]+)");
+// То же, но целиком вместе с «#» (чтобы вырезать теги из текста).
 re!(TAG_ANY, r"(?<!\S)#[\w-]+");
+// Ставка в конце строки: число, необязательная валюта и «/ч» («2000 ₽», «15 $/ч»).
 re!(RATE, r"(?i)(?<!\S)(\d+(?:[.,]\d+)?)\s*(₽|руб|р|\$|usd|€|eur|₸|тг|₴|грн)?(?:/ч)?\z");
+// Время «ч:мм» в начале строки.
 re!(CLOCK, r"\A(\d{1,2}):([0-5]\d)(?=\s|\z)");
 re!(DECIMAL, r"\A(\d+(?:[.,]\d+)?)\s*(мин|м|ч)?(?=\s|\z)");
 re!(SLUG_BAD, r"[^\w-]+");
 
+/// Привести написанную валюту (р, руб, usd, тг, грн…) к знаку ₽ $ € ₸ ₴; неизвестная — пустая строка.
 pub fn currency_of(written: &str) -> &'static str {
     match written {
         "₽" | "р" | "руб" => "₽",
@@ -40,6 +45,7 @@ pub fn currency_of(written: &str) -> &'static str {
     }
 }
 
+/// Всё содержимое work.json: клиенты, записи времени и счета.
 #[derive(Debug, Clone, PartialEq, Serialize, Default)]
 pub struct Work {
     pub clients: Vec<Value>,
@@ -47,6 +53,7 @@ pub struct Work {
     pub invoices: Vec<Value>,
 }
 
+/// Прочитать work.json; нет файла — пустые данные; испорченный файл откладывается в «.broken».
 pub fn load(path: &Path) -> Work {
     let text = match fs::read_to_string(path) {
         Ok(t) => t,
@@ -65,19 +72,23 @@ pub fn load(path: &Path) -> Work {
     }
 }
 
+/// Отложить испорченный файл в сторону и вернуть пустые данные.
 fn aside(path: &Path) -> Work {
     let _ = fs::rename(path, path.with_extension("broken"));
     Work::default()
 }
 
+/// Записать work.json.
 pub fn save(path: &Path, data: &Work) -> Result<()> {
     save_json(path, data, true)
 }
 
+/// Короткий номер записи: 8 символов.
 pub fn new_id() -> String {
     long_id()[..8].to_string()
 }
 
+/// Имя, пригодное для имени файла: строчные буквы, всё лишнее заменено дефисами.
 pub fn slug(name: &str) -> String {
     SLUG_BAD.replace_all(&name.to_lowercase(), "-").trim_matches('-').to_string()
 }
@@ -88,6 +99,7 @@ pub fn tags_in(text: &str) -> (String, Vec<String>) {
     (crate::text::squash(&TAG_ANY.replace_all(text, "")), tags)
 }
 
+/// Разобранная строка клиента: название, ставка в час, валюта и тег.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Client {
     pub name: String,
@@ -113,6 +125,7 @@ pub fn parse_client(text: &str) -> Client {
     Client { name, rate, currency, tag }
 }
 
+/// Строковое поле записи или пустая строка.
 fn get_str<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).and_then(Value::as_str).unwrap_or("")
 }
@@ -158,24 +171,29 @@ pub fn parse_hours(text: &str) -> (Option<f64>, String) {
     (Some(value), text[end..].trim().to_string())
 }
 
+/// Время в виде строки «ГГГГ-ММ-ДДTЧЧ:ММ:СС», как оно хранится в файле.
 pub fn stamp(when: NaiveDateTime) -> String {
     when.format("%Y-%m-%dT%H:%M:%S").to_string()
 }
 
+/// Прочитать такую строку (секунды необязательны).
 pub fn parse_stamp(text: &str) -> Option<NaiveDateTime> {
     NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S").or_else(|_| NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M")).ok()
 }
 
+/// Запись с идущим таймером: у неё нет времени окончания.
 pub fn running(data: &Work) -> Option<&Value> {
     data.entries.iter().find(|e| get_str(e, "end").is_empty())
 }
 
+/// Длительность записи в часах; незаконченная считается до `now`.
 pub fn hours(entry: &Value, now: NaiveDateTime) -> f64 {
     let end = parse_stamp(get_str(entry, "end")).unwrap_or(now);
     let start = parse_stamp(get_str(entry, "start")).unwrap_or(now);
     ((end - start).num_milliseconds() as f64 / 1000.0).max(0.0) / 3600.0
 }
 
+/// Часы дробным числом в «ч:мм».
 pub fn clock(value: f64) -> String {
     let minutes = (value * 60.0 + 0.5) as i64;
     format!("{}:{:02}", minutes / 60, minutes % 60)
@@ -196,6 +214,7 @@ pub fn money(value: f64, currency: &str) -> String {
     format!("{} {currency}", text.strip_suffix(".00").unwrap_or(&text))
 }
 
+/// Новая запись времени: заметка без тегов, теги (свои, переданные и тег клиента), ставка клиента на этот момент.
 fn entry_for(client: &Value, note: &str, start: NaiveDateTime, end: Option<NaiveDateTime>, extra_tags: &[String]) -> Value {
     let (note, tags) = tags_in(note);
     let mut all: BTreeSet<String> = tags.into_iter().chain(extra_tags.iter().cloned()).collect();
@@ -204,12 +223,14 @@ fn entry_for(client: &Value, note: &str, start: NaiveDateTime, end: Option<Naive
            "note": note, "tags": all.into_iter().collect::<Vec<_>>(), "rate": client["rate"], "invoice": ""})
 }
 
+/// Остановить идущий таймер.
 pub fn stop(data: &mut Work, now: NaiveDateTime) {
     if let Some(entry) = data.entries.iter_mut().find(|e| get_str(e, "end").is_empty()) {
         entry["end"] = stamp(now).into();
     }
 }
 
+/// Запустить таймер; предыдущий останавливается, идти может только один.
 pub fn start(data: &mut Work, client: &Value, note: &str, now: NaiveDateTime, extra_tags: &[String]) {
     stop(data, now); // идёт только один таймер
     data.entries.push(entry_for(client, note, now, None, extra_tags));
@@ -227,9 +248,14 @@ pub fn log(data: &mut Work, client: &Value, text: &str, now: NaiveDateTime) -> b
 /// Сумма как в Python: у пустого набора это целый 0.
 fn total(values: impl Iterator<Item = f64>) -> Value {
     let all: Vec<f64> = values.collect();
-    if all.is_empty() { Value::from(0) } else { Value::from(all.iter().sum::<f64>()) }
+    if all.is_empty() {
+        Value::from(0)
+    } else {
+        Value::from(all.iter().sum::<f64>())
+    }
 }
 
+/// Итоги по клиенту: часы и сумма за текущий месяц, часы и сумма по ещё не выставленным в счёт записям, сумма неоплаченных счетов («waiting»).
 pub fn totals(data: &Work, client: &Value, now: NaiveDateTime) -> Obj {
     let mine: Vec<&Value> = data.entries.iter().filter(|e| e["client"] == client["id"]).collect();
     let month_key = now.format("%Y-%m").to_string();
@@ -241,7 +267,10 @@ pub fn totals(data: &Work, client: &Value, now: NaiveDateTime) -> Obj {
     out.insert("month_sum".into(), total(month.iter().map(|e| hours(e, now) * rate(e))));
     out.insert("open_hours".into(), total(open.iter().map(|e| hours(e, now))));
     out.insert("open_sum".into(), total(open.iter().map(|e| hours(e, now) * rate(e))));
-    out.insert("waiting".into(), total(data.invoices.iter().filter(|i| i["client"] == client["id"] && !crate::text::truthy(&i["paid"])).map(|i| i["sum"].as_f64().unwrap_or(0.0))));
+    out.insert(
+        "waiting".into(),
+        total(data.invoices.iter().filter(|i| i["client"] == client["id"] && !crate::text::truthy(&i["paid"])).map(|i| i["sum"].as_f64().unwrap_or(0.0))),
+    );
     out
 }
 
@@ -275,8 +304,12 @@ pub fn invoice(data: &mut Work, client: &Value, now: NaiveDateTime, folder: &Pat
     fs::create_dir_all(folder)?;
     let key = new_id();
     let path = folder.join(format!("{}-{}-{}.md", now.format("%Y-%m-%d"), get_str(client, "tag"), &key[..4]));
-    let mut text = vec![format!("# Счёт от {} — {}", now.format("%d.%m.%Y"), get_str(client, "name")), String::new(),
-                        "| дата | работа | часы | ставка | сумма |".to_string(), "|---|---|---:|---:|---:|".to_string()];
+    let mut text = vec![
+        format!("# Счёт от {} — {}", now.format("%d.%m.%Y"), get_str(client, "name")),
+        String::new(),
+        "| дата | работа | часы | ставка | сумма |".to_string(),
+        "|---|---|---:|---:|---:|".to_string(),
+    ];
     text.extend(lines);
     text.push(String::new());
     text.push(format!("**Итого: {} ч — {}**", fmt_g(round2(total_hours)), money(round2(total_sum), &currency)));
@@ -291,6 +324,7 @@ pub fn invoice(data: &mut Work, client: &Value, now: NaiveDateTime, folder: &Pat
     Ok(Some(bill))
 }
 
+/// Отменить счёт: он удаляется, а его записи снова становятся «не выставленными».
 pub fn cancel_invoice(data: &mut Work, key: &str) {
     data.invoices.retain(|i| get_str(i, "id") != key);
     for e in data.entries.iter_mut() {
@@ -300,6 +334,7 @@ pub fn cancel_invoice(data: &mut Work, key: &str) {
     }
 }
 
+/// Название клиента по ключу; «?», если не найден.
 pub fn name_of(data: &Work, key: &str) -> String {
     data.clients.iter().find(|c| get_str(c, "id") == key).map(|c| get_str(c, "name").to_string()).unwrap_or_else(|| "?".into())
 }

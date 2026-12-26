@@ -3,16 +3,33 @@
 use std::collections::HashMap;
 
 /// Без этих программ рабочий стол развалится: кнопки завершения у них нет.
-pub const KEEP: [&str; 15] = ["sway", "swaybg", "waybar", "systemd", "(sd-pam)", "dbus-daemon", "dbus-broker", "dbus-broker-lau",
-                              "pipewire", "pipewire-pulse", "wireplumber", "Xwayland", "python3", "gtklock", "swayidle"];
+pub const KEEP: [&str; 15] = [
+    "sway",
+    "swaybg",
+    "waybar",
+    "systemd",
+    "(sd-pam)",
+    "dbus-daemon",
+    "dbus-broker",
+    "dbus-broker-lau",
+    "pipewire",
+    "pipewire-pulse",
+    "wireplumber",
+    "Xwayland",
+    "python3",
+    "gtklock",
+    "swayidle",
+];
 
 /// Имя, тики процессора, байты памяти.
 pub type Sample = (String, u64, u64);
 
+/// Размер страницы памяти, байт.
 fn page() -> u64 {
     unsafe { libc::sysconf(libc::_SC_PAGESIZE) as u64 }
 }
 
+/// Сколько «тиков» процессорного времени в секунде.
 fn ticks_per_second() -> f64 {
     unsafe { libc::sysconf(libc::_SC_CLK_TCK) as f64 }
 }
@@ -28,7 +45,9 @@ pub fn processes() -> HashMap<u32, Sample> {
         if entry.metadata().map(|m| m.uid()).ok() != Some(me) {
             continue;
         }
-        let (Ok(stat), Ok(statm)) = (std::fs::read_to_string(format!("/proc/{pid}/stat")), std::fs::read_to_string(format!("/proc/{pid}/statm"))) else { continue };
+        let (Ok(stat), Ok(statm)) = (std::fs::read_to_string(format!("/proc/{pid}/stat")), std::fs::read_to_string(format!("/proc/{pid}/statm"))) else {
+            continue;
+        };
         let Some(close) = stat.rfind(')') else { continue };
         let name = stat[..close].split_once('(').map(|x| x.1).unwrap_or("").to_string();
         let fields: Vec<&str> = stat[close + 1..].split_whitespace().collect();
@@ -43,6 +62,7 @@ pub fn processes() -> HashMap<u32, Sample> {
     found
 }
 
+/// Процессы с одним именем, объединённые в строку: суммарная загрузка процессора, память и номера.
 #[derive(Debug, Clone)]
 pub struct Group {
     pub name: String,
@@ -51,6 +71,7 @@ pub struct Group {
     pub pids: Vec<u32>,
 }
 
+/// Сгруппировать процессы по имени; загрузка считается по приросту тиков между двумя замерами (`seconds` — время между ними) и делится на число ядер, то есть это доля всей машины.
 pub fn summarize(before: &HashMap<u32, Sample>, now: &HashMap<u32, Sample>, seconds: f64) -> Vec<Group> {
     let cpus = std::thread::available_parallelism().map(|n| n.get() as f64).unwrap_or(1.0);
     let mut order: Vec<String> = Vec::new();

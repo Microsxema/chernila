@@ -34,6 +34,7 @@ pub struct Sample {
 }
 
 thread_local! {
+    /// Последние замеры процесса стола в памяти потока интерфейса.
     static HISTORY: RefCell<VecDeque<Sample>> = const { RefCell::new(VecDeque::new()) };
 }
 
@@ -49,7 +50,14 @@ fn kb(status: &str, key: &str) -> u64 {
 
 /// Разбор `/proc/self/status`. Потоки и дескрипторы, процессорное время и время работы заполняются отдельно.
 pub fn parse_status(status: &str) -> Sample {
-    Sample { rss: kb(status, "VmRSS"), anon: kb(status, "RssAnon"), file: kb(status, "RssFile"), peak: kb(status, "VmHWM"), threads: kb(status, "Threads"), ..Sample::default() }
+    Sample {
+        rss: kb(status, "VmRSS"),
+        anon: kb(status, "RssAnon"),
+        file: kb(status, "RssFile"),
+        peak: kb(status, "VmHWM"),
+        threads: kb(status, "Threads"),
+        ..Sample::default()
+    }
 }
 
 /// Процессорное время и время запуска из `/proc/self/stat` (поля после имени программы в скобках).
@@ -61,6 +69,7 @@ pub fn parse_stat(stat: &str, ticks: f64) -> Option<(f64, f64)> {
     Some(((num(11)? + num(12)?) / ticks, num(19)? / ticks))
 }
 
+/// Один замер: память (всего, куча, файлы, пик), потоки, открытые файлы, процессорное время и время работы.
 pub fn take() -> Sample {
     let mut s = std::fs::read_to_string("/proc/self/status").map(|t| parse_status(&t)).unwrap_or_default();
     s.fds = std::fs::read_dir("/proc/self/fd").map_or(0, |d| d.count() as u64);
@@ -73,6 +82,7 @@ pub fn take() -> Sample {
     s
 }
 
+/// Сделать замер и добавить его в историю (она ограничена).
 fn record() {
     let s = take();
     HISTORY.with(|h| {
@@ -93,6 +103,7 @@ pub fn start() {
     });
 }
 
+/// История замеров, старые первыми.
 pub fn history() -> Vec<Sample> {
     HISTORY.with(|h| h.borrow().iter().copied().collect())
 }
@@ -110,11 +121,9 @@ pub fn spark(values: &[u64], width: usize) -> String {
         })
         .collect();
     let (lo, hi) = cells.iter().fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(*v), hi.max(*v)));
+    /// Восемь ступеней высоты для текстового графика.
     const BARS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
-    cells
-        .iter()
-        .map(|v| if hi - lo < 1.0 { BARS[0] } else { BARS[(((v - lo) / (hi - lo)) * 7.0).round() as usize] })
-        .collect()
+    cells.iter().map(|v| if hi - lo < 1.0 { BARS[0] } else { BARS[(((v - lo) / (hi - lo)) * 7.0).round() as usize] }).collect()
 }
 
 /// «1 ч 05 мин», «12 мин», «40 с».

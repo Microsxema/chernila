@@ -12,12 +12,17 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex};
 
+/// Предел размера файла журнала, байт; при превышении он сдвигается в desk.log.1, .2 (см. `numbered`).
 const LIMIT: u64 = 1_000_000;
 
+/// Начало записи журнала: дата, время и уровень; по нему отличают новую запись от строк трассировки.
 static LINE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d{4}-\d{2}-\d{2} [\d:.]+ (\w+)\s").unwrap());
+/// Ключи, значения которых в журнал не пишутся: содержат token, pass или secret.
 static SECRET: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)token|pass|secret").unwrap());
+/// Открытый файл журнала, общий для всех потоков.
 static FILE: Mutex<Option<fs::File>> = Mutex::new(None);
 
+/// Файл журнала: $XDG_STATE_HOME/chernila/desk.log (по умолчанию ~/.local/state/chernila/desk.log).
 pub fn path() -> PathBuf {
     let base = std::env::var_os("XDG_STATE_HOME")
         .filter(|p| !p.is_empty())
@@ -26,13 +31,16 @@ pub fn path() -> PathBuf {
     base.join("chernila/desk.log")
 }
 
+/// Путь старого журнала с номером (desk.log.1, desk.log.2).
 fn numbered(n: u8) -> PathBuf {
     let p = path();
     p.with_file_name(format!("{}.{n}", p.file_name().unwrap().to_string_lossy()))
 }
 
+/// Обработчик `log`: пишет записи в файл в виде «дата время УРОВЕНЬ [поток] текст».
 struct Journal;
 
+/// Название уровня в журнале; debug и trace пишутся как DEBUG.
 fn python_level(level: Level) -> &'static str {
     match level {
         Level::Error => "ERROR",
@@ -43,17 +51,24 @@ fn python_level(level: Level) -> &'static str {
 }
 
 impl Log for Journal {
+    /// Нужно ли писать запись такого уровня (зависит от режима отладки).
     fn enabled(&self, metadata: &Metadata) -> bool {
         metadata.level() <= log::max_level()
     }
 
+    /// Дописать запись в файл журнала.
     fn log(&self, record: &Record) {
         if !self.enabled(record.metadata()) {
             return;
         }
         let thread = std::thread::current();
-        let line = format!("{} {:<7} [{}] {}\n", chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f"), python_level(record.level()),
-                           thread.name().unwrap_or("поток"), record.args());
+        let line = format!(
+            "{} {:<7} [{}] {}\n",
+            chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f"),
+            python_level(record.level()),
+            thread.name().unwrap_or("поток"),
+            record.args()
+        );
         let mut guard = FILE.lock().unwrap_or_else(|e| e.into_inner());
         let Some(file) = guard.as_mut() else { return };
         if file.metadata().is_ok_and(|m| m.len() + line.len() as u64 > LIMIT) {
@@ -66,6 +81,7 @@ impl Log for Journal {
         let _ = file.write_all(line.as_bytes());
     }
 
+    /// Ничего не делает: запись идёт сразу.
     fn flush(&self) {}
 }
 
@@ -92,11 +108,13 @@ pub fn setup(debug: bool) {
     set_debug(debug || std::env::var("CHERNILA_DEBUG").as_deref() == Ok("1"));
 }
 
+/// Включить или выключить подробный режим (уровень DEBUG).
 pub fn set_debug(on: bool) {
     log::set_max_level(if on { LevelFilter::Debug } else { LevelFilter::Info });
     log::info!("режим отладки {}", if on { "включён" } else { "выключен" });
 }
 
+/// Включён ли подробный режим.
 pub fn debugging() -> bool {
     log::max_level() >= LevelFilter::Debug
 }
@@ -114,6 +132,7 @@ pub fn write(level: &str, source: &str, text: &str) {
 
 /// Короткая безопасная запись аргументов запроса: длинные тексты и картинки сокращаются, секреты скрыты.
 pub fn brief(value: &Value, limit: usize) -> String {
+    /// Сократить значение для журнала: секретные поля заменяются на «***», картинки на «<картинка, N зн.>», длинные строки и списки (больше 6) обрезаются.
     fn cut(item: &Value, key: &str, limit: usize) -> Value {
         if SECRET.is_match(key).unwrap_or(false) {
             return json!("***");
@@ -142,6 +161,7 @@ pub fn size(value: &Value) -> String {
     format!("{:.1} КБ", value.to_string().len() as f64 / 1024.0)
 }
 
+/// Одна запись журнала: уровень и текст (вместе с трассировкой).
 struct Entry {
     level: String,
     text: String,
@@ -164,6 +184,7 @@ fn entries() -> Vec<Entry> {
     found
 }
 
+/// Серьёзность уровня для фильтра: 0 отладка, 1 информация, 2 предупреждение, 3 ошибка.
 fn rank(level: &str) -> u8 {
     match level.to_uppercase().as_str() {
         "INFO" => 1,
@@ -188,6 +209,7 @@ pub fn read(lines: i64, level: &str, query: &str) -> Value {
            "text": shown.iter().map(|e| e.text.as_str()).collect::<Vec<_>>().join("\n")})
 }
 
+/// Очистить журнал: удалить старые файлы и обнулить текущий.
 pub fn clear() {
     let _ = fs::remove_file(numbered(1));
     let _ = fs::remove_file(numbered(2));

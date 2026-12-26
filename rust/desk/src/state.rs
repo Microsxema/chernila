@@ -17,8 +17,11 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use serde_json::Value;
 
+/// Не больше столько записей в памяти стола; сверх этого вытесняется самая давно не читавшаяся.
 pub const MAX_ENTRIES: usize = 32;
+/// Одна запись не больше 256 КБ в JSON; крупнее отклоняется.
 pub const MAX_VALUE_BYTES: usize = 256 * 1024;
+/// Всё вместе не больше 1 МБ.
 pub const MAX_TOTAL_BYTES: usize = 1024 * 1024;
 
 /// Разобранный конфиг sway со списком файлов и их временем изменения («Настройки → Клавиши»).
@@ -29,18 +32,21 @@ pub fn page_key(method: &str) -> String {
     format!("page-{method}")
 }
 
+/// Почему запись не принята.
 #[derive(Debug, PartialEq)]
 pub enum Refused {
     /// Значение больше `MAX_VALUE_BYTES`.
     TooBig(usize),
 }
 
+/// Запись в памяти: значение, его размер и «время» последнего чтения (для вытеснения).
 struct Entry {
     value: Arc<Value>,
     bytes: usize,
     used: u64,
 }
 
+/// Хранилище ключ-значение: записи, счётчик обращений и общий размер. Не знает о потоках, замок в `shared`.
 #[derive(Default)]
 pub struct Store {
     items: HashMap<String, Entry>,
@@ -49,6 +55,7 @@ pub struct Store {
 }
 
 impl Store {
+    /// Прочитать запись (и отметить, что она свежая).
     pub fn get(&mut self, key: &str) -> Option<Arc<Value>> {
         self.clock += 1;
         let now = self.clock;
@@ -58,6 +65,7 @@ impl Store {
         })
     }
 
+    /// Положить запись; перезапись не считается дважды; при превышении числа или суммы размера вытесняются давно не читавшиеся.
     pub fn put(&mut self, key: &str, value: Value) -> Result<(), Refused> {
         let bytes = value.to_string().len();
         if bytes > MAX_VALUE_BYTES {
@@ -78,12 +86,14 @@ impl Store {
         Ok(())
     }
 
+    /// Забыть запись.
     pub fn forget(&mut self, key: &str) {
         if let Some(e) = self.items.remove(key) {
             self.total -= e.bytes;
         }
     }
 
+    /// Забыть всё.
     pub fn clear(&mut self) {
         self.items.clear();
         self.total = 0;
@@ -95,33 +105,41 @@ impl Store {
     }
 }
 
+/// Единственное хранилище программы, создаётся при первом обращении.
 fn shared() -> &'static Mutex<Store> {
+    /// Единственное хранилище программы; создаётся при первом обращении.
     static STORE: OnceLock<Mutex<Store>> = OnceLock::new();
     STORE.get_or_init(|| Mutex::new(Store::default()))
 }
 
+/// Выполнить действие над хранилищем под замком.
 fn with<T>(f: impl FnOnce(&mut Store) -> T) -> T {
     // паника в другом потоке не должна ломать память стола: данные тут просто кэш
     let mut guard = shared().lock().unwrap_or_else(|e| e.into_inner());
     f(&mut guard)
 }
 
+/// Прочитать запись из общей памяти стола.
 pub fn get(key: &str) -> Option<Arc<Value>> {
     with(|s| s.get(key))
 }
 
+/// Положить запись в общую память стола.
 pub fn put(key: &str, value: Value) -> Result<(), Refused> {
     with(|s| s.put(key, value))
 }
 
+/// Забыть запись в общей памяти стола.
 pub fn forget(key: &str) {
     with(|s| s.forget(key));
 }
 
+/// Очистить общую память стола.
 pub fn clear() {
     with(Store::clear);
 }
 
+/// (число записей, занято байт) в общей памяти стола.
 pub fn stats() -> (usize, usize) {
     with(|s| s.stats())
 }

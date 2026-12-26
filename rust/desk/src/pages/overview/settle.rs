@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 
 use super::*;
 
+/// Запомнить положение карточки (или убрать её с холста при None): сначала в данных окна, затем в ядре.
 pub(super) fn save_place(app: &Rc<App>, id: &str, b: Option<B>) {
     app.data.borrow_mut()["canvas"][id] = match b {
         Some(b) => json!(b),
@@ -18,6 +19,7 @@ pub(super) fn save_place(app: &Rc<App>, id: &str, b: Option<B>) {
     });
 }
 
+/// Запомнить положение зоны.
 pub(super) fn save_zone(app: &Rc<App>, id: &str, b: B) {
     if let Some(zones) = app.data.borrow_mut()["zones"].as_array_mut() {
         if let Some(z) = zones.iter_mut().find(|z| z["id"] == id) {
@@ -38,6 +40,7 @@ pub(super) struct Moves {
 }
 
 impl Lay {
+    /// Поставил ли человек эту карточку сам (есть сохранённое положение).
     fn saved_at(&self, i: usize) -> bool {
         matches!(self.saved.get(&self.specs[i].id), Some(Some(_)))
     }
@@ -55,6 +58,7 @@ impl Lay {
         }
     }
 
+    /// Сдвинуть зону и пометить её как изменившуюся.
     fn move_zone(&mut self, zi: usize, b: B, moves: &mut Moves) {
         if b != self.zones[zi].b {
             self.zones[zi].b = b;
@@ -79,6 +83,7 @@ pub(super) fn settle(app: &Rc<App>, lay: &mut Lay, width: i32) {
     }
 }
 
+/// Привести расстановку в порядок: вернуть в окно ушедшее за край, развести наложенное, поставить карточки в зонах под заголовок. Ничего не пишет, только возвращает, что изменилось.
 pub(super) fn plan(lay: &mut Lay, width: i32) -> Moves {
     for c in &mut lay.specs {
         if let Some(Some(b)) = lay.saved.get(&c.id) {
@@ -120,6 +125,7 @@ fn settle_free(lay: &mut Lay, width: i32, moves: &mut Moves) -> Vec<B> {
     kept
 }
 
+/// Привести в порядок зону: втянуть своих внутрь, сложить столбиком под заголовком, отодвинуть от посторонних карточек.
 fn settle_zone(lay: &mut Lay, zi: usize, width: i32, kept: &[B], zone_rects: &mut Vec<B>, moves: &mut Moves) {
     let members = lay.members_of(zi);
     pull_inside(lay, zi, &members, width, moves);

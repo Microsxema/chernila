@@ -9,20 +9,28 @@ use serde_json::{json, Map, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// Объект JSON с сохранением порядка ключей.
 pub type Obj = Map<String, Value>;
 
+/// Цвета пространств (палитра Flexoki); пространству назначается один из них.
 pub const COLORS: [&str; 8] = ["#da702c", "#4385be", "#879a39", "#8b7ec8", "#ce5d97", "#d0a215", "#3aa99f", "#878580"];
+/// Виды записей вишлиста: Nintendo, игра, вещь.
 pub const KINDS: [&str; 3] = ["nintendo", "game", "thing"];
+/// Состояния записи вишлиста: хочу, играю, пройдено, позже, куплено.
 pub const STATES: [&str; 5] = ["want", "playing", "done", "later", "bought"];
 /// Отдельная вещь (ref — её адрес) или целая панель.
 pub const PIN_KINDS: [&str; 9] = ["server", "tunnel", "project", "client", "servers", "tunnels", "projects", "system", "controls"];
+/// Предел размера картинки, 20 МБ.
 pub const MAX_IMAGE: usize = 20 * 1024 * 1024;
+/// Содержимое .gitignore в папке данных: временные файлы, ключи и .env никогда не попадают в git.
 pub const IGNORE: &str = "*.tmp\n*.broken\n*.pem\n*.key\nid_rsa*\nid_ed25519*\n.env\n";
 
+/// Колонки задач по умолчанию, пока пользователь не менял их.
 fn default_columns() -> Vec<Value> {
     vec![json!({"id": "todo", "name": "к выполнению"}), json!({"id": "doing", "name": "в работе"}), json!({"id": "done", "name": "выполнено"})]
 }
 
+/// Короткий уникальный номер записи: 10 символов от случайного UUID.
 pub fn new_id() -> String {
     uuid::Uuid::new_v4().simple().to_string()[..10].to_string()
 }
@@ -41,16 +49,19 @@ pub fn to_text_indent<T: Serialize + ?Sized>(data: &T, indent: &[u8]) -> Result<
     Ok(String::from_utf8_lossy(&out).into_owned())
 }
 
+/// Поле «id» записи или пустая строка.
 fn id_of(v: &Value) -> &str {
     v.get("id").and_then(Value::as_str).unwrap_or("")
 }
 
+/// Записать поле в JSON-объект; для не-объектов ничего не делает.
 fn set(v: &mut Value, key: &str, x: Value) {
     if let Some(o) = v.as_object_mut() {
         o.insert(key.to_string(), x);
     }
 }
 
+/// Поле записи как текст (пустая строка, если поля нет).
 fn text_of(v: &Value, key: &str) -> String {
     v.get(key).map(pystr).unwrap_or_default()
 }
@@ -60,10 +71,12 @@ fn given<'a>(fields: &'a Obj, key: &str) -> Option<&'a Value> {
     fields.get(key).filter(|v| !v.is_null())
 }
 
+/// Прямоугольник [x, y, ширина, высота] из первых четырёх чисел; отрицательные значения обрезаются до нуля.
 fn box_of(values: &[Value]) -> Result<Vec<Value>> {
     values.iter().take(4).map(|v| Ok(Value::from(to_int(v)?.max(0)))).collect()
 }
 
+/// Разобрать картинку из base64: принимает любой мусор между символами и любые варианты отступа «=».
 fn decode_image(data: &str) -> Result<Vec<u8>> {
     use base64::engine::{general_purpose::GeneralPurpose, DecodePaddingMode, GeneralPurposeConfig};
     let engine = GeneralPurpose::new(&base64::alphabet::STANDARD, GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent));
@@ -71,15 +84,18 @@ fn decode_image(data: &str) -> Result<Vec<u8>> {
     engine.decode(clean).map_err(|_| Problem::new("Картинка повреждена"))
 }
 
+/// Настоящий путь папки (без ссылок); если не получилось, путь как есть.
 fn resolve_dir(path: &Path) -> PathBuf {
     path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
 }
 
+/// Хранилище данных стола: обычные папки и JSON-файлы в корне (`root`, по умолчанию ~/Desk), без базы данных.
 pub struct Store {
     pub root: PathBuf,
 }
 
 impl Store {
+    /// Открыть хранилище; создаёт корневую папку и .gitignore, если их ещё нет.
     pub fn new(root: impl AsRef<Path>) -> Result<Store> {
         let store = Store { root: root.as_ref().to_path_buf() };
         fs::create_dir_all(&store.root)?;
@@ -95,6 +111,7 @@ impl Store {
 
     // --- файлы
 
+    /// Прочитать JSON-файл. Нет файла — пустой список или объект. Битый файл (или с неверным типом) не затирается: переименовывается в «имя.<номер>.broken», вместо него читается пустое значение.
     fn read(&self, path: &Path, want_array: bool) -> Result<Value> {
         let default = if want_array { json!([]) } else { json!({}) };
         let text = match fs::read_to_string(path) {
@@ -114,6 +131,7 @@ impl Store {
         }
     }
 
+    /// Прочитать файл-список.
     fn list(&self, path: &Path) -> Result<Vec<Value>> {
         Ok(match self.read(path, true)? {
             Value::Array(a) => a,
@@ -121,6 +139,7 @@ impl Store {
         })
     }
 
+    /// Прочитать файл-объект.
     fn map(&self, path: &Path) -> Result<Obj> {
         Ok(match self.read(path, false)? {
             Value::Object(o) => o,
@@ -128,6 +147,7 @@ impl Store {
         })
     }
 
+    /// Записать файл атомарно: сначала во временный .tmp, потом переименовать, чтобы сбой не оставил половину файла.
     fn write_text(&self, path: &Path, text: &str) -> Result<()> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
@@ -138,10 +158,12 @@ impl Store {
         Ok(())
     }
 
+    /// Записать значение в файл как JSON.
     fn write<T: Serialize + ?Sized>(&self, path: &Path, data: &T) -> Result<()> {
         self.write_text(path, &to_text(data)?)
     }
 
+    /// Папка пространства; ошибка, если такого пространства нет.
     fn space_dir(&self, space: &str) -> Result<PathBuf> {
         if !self.spaces()?.iter().any(|s| id_of(s) == space) {
             return Err(Problem::new("Пространство не найдено"));
@@ -151,10 +173,12 @@ impl Store {
 
     // --- пространства
 
+    /// Список пространств (spaces.json).
     pub fn spaces(&self) -> Result<Vec<Value>> {
         self.list(&self.root.join("spaces.json"))
     }
 
+    /// Создать пространство: название, цвет по очереди из палитры, своя папка.
     pub fn add_space(&self, name: &str) -> Result<Value> {
         let name = squash(name);
         if name.is_empty() {
@@ -167,6 +191,7 @@ impl Store {
         Ok(item)
     }
 
+    /// Переименовать пространство; пустое имя игнорируется.
     pub fn rename_space(&self, space: &str, name: &str) -> Result<()> {
         let mut items = self.spaces()?;
         for item in items.iter_mut().filter(|i| id_of(i) == space) {
@@ -177,6 +202,7 @@ impl Store {
         self.write(&self.root.join("spaces.json"), &items)
     }
 
+    /// Сменить цвет пространства на один из COLORS.
     pub fn color_space(&self, space: &str, color: &str) -> Result<()> {
         if !COLORS.contains(&color) {
             return Err(Problem::new("Неизвестный цвет"));
@@ -190,14 +216,17 @@ impl Store {
 
     // --- дела
 
+    /// Задачи пространства (tasks.json).
     pub fn tasks(&self, space: &str) -> Result<Vec<Value>> {
         self.list(&self.space_dir(space)?.join("tasks.json"))
     }
 
+    /// Сохранить задачи пространства.
     fn save_tasks(&self, space: &str, items: &[Value]) -> Result<()> {
         self.write(&self.space_dir(space)?.join("tasks.json"), items)
     }
 
+    /// Добавить задачу из строки: срок и #теги разбираются из текста; задача попадает в первую колонку, кроме «done»; пустая — ошибка.
     pub fn add_task(&self, space: &str, text: &str, now: Option<NaiveDateTime>) -> Result<Value> {
         let parsed = parse_task(text, now.unwrap_or_else(|| Local::now().naive_local()));
         if parsed.title.is_empty() {
@@ -217,6 +246,7 @@ impl Store {
         Ok(task)
     }
 
+    /// Изменить поля задачи: колонка (только существующая), название, теги, срок; неверный срок — ошибка.
     pub fn update_task(&self, space: &str, task: &str, fields: &Obj) -> Result<()> {
         let mut items = self.tasks(space)?;
         let known: Vec<String> = self.columns(space)?.iter().map(|c| id_of(c).to_string()).collect();
@@ -242,6 +272,7 @@ impl Store {
         self.save_tasks(space, &items)
     }
 
+    /// Колонки доски задач; без колонки «done» возвращаются колонки по умолчанию.
     pub fn columns(&self, space: &str) -> Result<Vec<Value>> {
         let found = self.list(&self.space_dir(space)?.join("columns.json"))?;
         Ok(if found.iter().any(|c| c.get("id").and_then(Value::as_str) == Some("done")) { found } else { default_columns() })
@@ -279,6 +310,7 @@ impl Store {
         self.save_tasks(space, &tasks)
     }
 
+    /// Удалить задачу.
     pub fn delete_task(&self, space: &str, task: &str) -> Result<()> {
         let items: Vec<Value> = self.tasks(space)?.into_iter().filter(|t| id_of(t) != task).collect();
         self.save_tasks(space, &items)
@@ -286,6 +318,7 @@ impl Store {
 
     // --- заметки: md-файлы, картинки рядом в img/
 
+    /// Путь файла заметки; имя должно быть одним словом без разделителей путей.
     fn note_path(&self, space: &str, name: &str) -> Result<PathBuf> {
         if !is_one_word(name) {
             return Err(Problem::new("Недопустимое имя заметки"));
@@ -293,6 +326,7 @@ impl Store {
         Ok(self.space_dir(space)?.join("notes").join(format!("{name}.md")))
     }
 
+    /// Заметки пространства: файлы .md в папке notes, самые свежие первыми; заголовок — первая непустая строка без «#».
     pub fn notes(&self, space: &str) -> Result<Vec<Value>> {
         let folder = self.space_dir(space)?.join("notes");
         let mut files: Vec<(PathBuf, std::time::SystemTime)> = match fs::read_dir(&folder) {
@@ -317,6 +351,7 @@ impl Store {
         Ok(found)
     }
 
+    /// Создать заметку (название по умолчанию «Без названия»); возвращает её имя.
     pub fn add_note(&self, space: &str, title: &str, body: &str) -> Result<String> {
         let title = match squash(title) {
             t if t.is_empty() => "Без названия".to_string(),
@@ -332,6 +367,7 @@ impl Store {
         Ok(name)
     }
 
+    /// Сохранить текст заметки; если файл уже удалён — ошибка, чтобы не воскресить её.
     pub fn save_note(&self, space: &str, name: &str, text: &str) -> Result<()> {
         let path = self.note_path(space, name)?;
         if !path.exists() {
@@ -340,6 +376,7 @@ impl Store {
         self.write_text(&path, text)
     }
 
+    /// Удалить заметку; отсутствие файла не ошибка.
     pub fn delete_note(&self, space: &str, name: &str) -> Result<()> {
         match fs::remove_file(self.note_path(space, name)?) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
@@ -349,6 +386,7 @@ impl Store {
 
     // --- картинки
 
+    /// Сохранить картинку в папку: формат по первым байтам (png, jpg, gif, webp), предел MAX_IMAGE; возвращает имя файла.
     fn save_image(&self, folder: &Path, data: &[u8]) -> Result<String> {
         if data.len() > MAX_IMAGE {
             return Err(Problem::new("Картинка больше 20 МБ"));
@@ -384,6 +422,7 @@ impl Store {
 
     // --- вишлист, общий для всех пространств
 
+    /// Вишлист: записи из wishlist/items.json; у старых записей без валюты подставляется «₽».
     pub fn wishes(&self) -> Result<Vec<Value>> {
         // у записей, сделанных до появления валюты, цена в рублях
         let mut items = self.list(&self.root.join("wishlist").join("items.json"))?;
@@ -396,10 +435,12 @@ impl Store {
         Ok(items)
     }
 
+    /// Сохранить вишлист.
     fn save_wishes(&self, items: &[Value]) -> Result<()> {
         self.write(&self.root.join("wishlist").join("items.json"), items)
     }
 
+    /// Добавить запись в вишлист: название, вид, цена, картинка, валюта, теги.
     pub fn add_wish(&self, title: &str, kind: &str, price_in: &Value, image: Option<&str>, currency_in: &Value, tags: &Value) -> Result<Value> {
         let title = match squash(title) {
             t if t.is_empty() => "Без названия".to_string(),
@@ -418,6 +459,7 @@ impl Store {
         Ok(item)
     }
 
+    /// Изменить запись вишлиста: название, ссылка, заметка, вид, состояние, цена, валюта, теги, картинка (из base64).
     pub fn update_wish(&self, wish: &str, image: Option<&str>, fields: &Obj) -> Result<()> {
         let mut items = self.wishes()?;
         for item in items.iter_mut().filter(|i| id_of(i) == wish) {
@@ -449,6 +491,7 @@ impl Store {
         self.save_wishes(&items)
     }
 
+    /// Удалить запись вишлиста.
     pub fn delete_wish(&self, wish: &str) -> Result<()> {
         let items: Vec<Value> = self.wishes()?.into_iter().filter(|w| id_of(w) != wish).collect();
         self.save_wishes(&items)
@@ -456,6 +499,7 @@ impl Store {
 
     // --- долги: кому я должен и кто должен мне, общие для всех пространств
 
+    /// Долги (debts.json); у старых записей без тегов добавляется пустой список.
     pub fn debts(&self) -> Result<Vec<Value>> {
         let mut items = self.list(&self.root.join("debts.json"))?;
         for item in items.iter_mut() {
@@ -469,6 +513,7 @@ impl Store {
         Ok(items)
     }
 
+    /// Сохранить долги; вычисляемое поле «left» (остаток) в файл не пишется.
     fn save_debts(&self, items: &[Value]) -> Result<()> {
         let clean: Vec<Value> = items
             .iter()
@@ -480,6 +525,7 @@ impl Store {
         self.write(&self.root.join("debts.json"), &clean)
     }
 
+    /// Добавить долг: с кем, сумма с валютой, направление, заметка, срок, теги.
     pub fn add_debt(&self, who: &str, amount: &str, direction: &str, note: &str, due: &str, tags: &Value) -> Result<String> {
         let who = squash(who);
         if who.is_empty() {
@@ -499,10 +545,12 @@ impl Store {
         Ok(id)
     }
 
+    /// Позиция долга в списке или ошибка «Долг не найден».
     fn debt_index(items: &[Value], debt: &str) -> Result<usize> {
         items.iter().position(|d| id_of(d) == debt).ok_or_else(|| Problem::new("Долг не найден"))
     }
 
+    /// Записать платёж по долгу (дата и сумма в «paid»); платёж больше остатка — ошибка.
     pub fn pay_debt(&self, debt: &str, amount: &str) -> Result<()> {
         let mut items = self.debts()?;
         let at = Self::debt_index(&items, debt)?;
@@ -535,6 +583,7 @@ impl Store {
         self.save_debts(&items)
     }
 
+    /// Изменить долг: с кем, сумма (не меньше уже возвращённого), заметка, срок, теги.
     pub fn edit_debt(&self, debt: &str, fields: &Obj) -> Result<()> {
         let mut items = self.debts()?;
         let at = Self::debt_index(&items, debt)?;
@@ -570,6 +619,7 @@ impl Store {
         self.save_debts(&items)
     }
 
+    /// Удалить долг.
     pub fn delete_debt(&self, debt: &str) -> Result<()> {
         let items: Vec<Value> = self.debts()?.into_iter().filter(|d| id_of(d) != debt).collect();
         self.save_debts(&items)
@@ -641,10 +691,12 @@ impl Store {
 
     // --- стикеры и зоны на холсте
 
+    /// Стикеры пространства (stickers.json).
     pub fn stickers(&self, space: &str) -> Result<Vec<Value>> {
         self.list(&self.space_dir(space)?.join("stickers.json"))
     }
 
+    /// Добавить стикер с текстом и, если есть, картинкой; цвет (0–3) выбирается по кругу.
     pub fn add_sticker(&self, space: &str, text: &str, image: Option<&str>) -> Result<String> {
         let mut items = self.stickers(space)?;
         let mut item = json!({"id": new_id(), "text": text, "color": items.len() % 4, "image": ""});
@@ -658,6 +710,7 @@ impl Store {
         Ok(id)
     }
 
+    /// Изменить текст или цвет стикера.
     pub fn update_sticker(&self, space: &str, sticker: &str, text: Option<&str>, color: Option<i64>) -> Result<()> {
         let mut items = self.stickers(space)?;
         for item in items.iter_mut().filter(|i| id_of(i) == sticker) {
@@ -671,11 +724,13 @@ impl Store {
         self.write(&self.space_dir(space)?.join("stickers.json"), &items)
     }
 
+    /// Удалить стикер.
     pub fn delete_sticker(&self, space: &str, sticker: &str) -> Result<()> {
         let items: Vec<Value> = self.stickers(space)?.into_iter().filter(|s| id_of(s) != sticker).collect();
         self.write(&self.space_dir(space)?.join("stickers.json"), &items)
     }
 
+    /// Зоны обзора (рамки с названием на холсте); теги всегда присутствуют.
     pub fn zones(&self, space: &str) -> Result<Vec<Value>> {
         let mut items = self.list(&self.space_dir(space)?.join("zones.json"))?;
         for z in items.iter_mut() {
@@ -685,10 +740,12 @@ impl Store {
         Ok(items)
     }
 
+    /// Сохранить зоны пространства.
     fn save_zones(&self, space: &str, items: &[Value]) -> Result<()> {
         self.write(&self.space_dir(space)?.join("zones.json"), items)
     }
 
+    /// Добавить зону; без указанной области ставится 520×360 в точке (20, 20).
     pub fn add_zone(&self, space: &str, title: &str, area: Option<&[Value]>) -> Result<()> {
         let mut items = self.zones(space)?;
         let area = match area.filter(|a| !a.is_empty()) {
@@ -701,6 +758,7 @@ impl Store {
         self.save_zones(space, &items)
     }
 
+    /// Изменить зону: название («сайт #тег» делится на название и тег), теги, область (box), свёрнутость, состав (members).
     pub fn update_zone(&self, space: &str, zone: &str, fields: &Obj) -> Result<()> {
         let mut items = self.zones(space)?;
         for item in items.iter_mut().filter(|i| id_of(i) == zone) {
@@ -729,6 +787,7 @@ impl Store {
         self.save_zones(space, &items)
     }
 
+    /// Удалить зону.
     pub fn delete_zone(&self, space: &str, zone: &str) -> Result<()> {
         let items: Vec<Value> = self.zones(space)?.into_iter().filter(|z| id_of(z) != zone).collect();
         self.save_zones(space, &items)
@@ -736,10 +795,12 @@ impl Store {
 
     // --- закреплённое: что угодно со стола можно положить на холст отдельной карточкой
 
+    /// Закреплённые на обзоре карточки пространства (pins.json).
     pub fn pins(&self, space: &str) -> Result<Vec<Value>> {
         self.list(&self.space_dir(space)?.join("pins.json"))
     }
 
+    /// Закрепить на обзоре вещь или целую панель (виды — PIN_KINDS); повторное закрепление того же — ошибка.
     pub fn add_pin(&self, space: &str, kind: &str, reference: &str, title: &str) -> Result<()> {
         if !PIN_KINDS.contains(&kind) {
             return Err(Problem::new("Такую карточку добавить нельзя"));
@@ -753,6 +814,7 @@ impl Store {
         self.write(&self.space_dir(space)?.join("pins.json"), &items)
     }
 
+    /// Снять закрепление и убрать положение карточки с холста.
     pub fn remove_pin(&self, space: &str, pin: &str) -> Result<()> {
         let items: Vec<Value> = self.pins(space)?.into_iter().filter(|p| id_of(p) != pin).collect();
         self.write(&self.space_dir(space)?.join("pins.json"), &items)?;
@@ -765,6 +827,7 @@ impl Store {
 
     // --- холст
 
+    /// Положения карточек на холсте обзора: ключ — карточка, значение — [x, y, ширина, высота].
     pub fn canvas(&self, space: &str) -> Result<Obj> {
         self.map(&self.space_dir(space)?.join("canvas.json"))
     }
@@ -780,10 +843,12 @@ impl Store {
         self.write(&self.space_dir(space)?.join("canvas.json"), &layout)
     }
 
+    /// Сбросить расстановку карточек на холсте; стол расставит их заново.
     pub fn arrange(&self, space: &str) -> Result<()> {
         self.write(&self.space_dir(space)?.join("canvas.json"), &Obj::new())
     }
 
+    /// Всё для отрисовки пространства одним ответом: список пространств с числом открытых задач, задачи, колонки, закрепления, заметки, вишлист, долги, холст, стикеры, зоны.
     pub fn state(&self, space: &str) -> Result<Value> {
         let mut spaces = Vec::new();
         for s in self.spaces()? {
@@ -811,6 +876,7 @@ impl Store {
     }
 }
 
+/// Сегодняшняя дата в формате ГГГГ-ММ-ДД.
 fn today() -> String {
     Local::now().format("%Y-%m-%d").to_string()
 }
@@ -818,9 +884,7 @@ fn today() -> String {
 /// Срок дела: дата или дата со временем, как принимает Python `fromisoformat`.
 fn valid_due(text: &str) -> bool {
     chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d").is_ok()
-        || ["%Y-%m-%dT%H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S"]
-            .iter()
-            .any(|f| NaiveDateTime::parse_from_str(text, f).is_ok())
+        || ["%Y-%m-%dT%H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S"].iter().any(|f| NaiveDateTime::parse_from_str(text, f).is_ok())
 }
 
 /// Чтение как в Python: перевод строки приводится к «\n», неверные байты заменяются.

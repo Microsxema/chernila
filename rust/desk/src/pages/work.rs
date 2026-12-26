@@ -10,19 +10,23 @@ use super::common::{input, live, run, run_plain, short, sure, tag_line};
 use super::wish::money;
 use crate::app::{button, column, label, row, text_of, App};
 
+/// Страница «Часы и счета»; обновляется каждые 30 секунд.
 pub fn page(app: &Rc<App>) -> Widget {
     live(app, "work", "work", 30, view)
 }
 
+/// Число из поля записи.
 fn num(v: &Value, k: &str) -> f64 {
     v[k].as_f64().unwrap_or(0.0)
 }
 
+/// Часы дробным числом в «ч:мм».
 fn hhmm(hours: f64) -> String {
     let m = (hours * 60.0).round() as i64;
     format!("{}:{:02}", m / 60, m % 60)
 }
 
+/// Содержимое страницы: клиенты с итогами, учёт часов (запуск таймера «▶ начать», «+ часы» задним числом) и счета («выставить счёт», «оплачен», «открыть», «отменить»).
 fn view(app: &Rc<App>, data: &Value) -> Widget {
     let clients = data["clients"].as_array().cloned().unwrap_or_default();
     let running = &data["running"];
@@ -112,7 +116,10 @@ fn view(app: &Rc<App>, data: &Value) -> Widget {
     main.append(&head);
     let stats = row(16);
     stats.append(&label(&format!("этот месяц {} · {}", hhmm(num(&c, "month_hours")), money(num(&c, "month_sum"), &cur))));
-    for t in [format!("без счёта {} · {}", hhmm(num(&c, "open_hours")), money(num(&c, "open_sum"), &cur)), format!("ожидает оплаты {}", money(num(&c, "waiting"), &cur))] {
+    for t in [
+        format!("без счёта {} · {}", hhmm(num(&c, "open_hours")), money(num(&c, "open_sum"), &cur)),
+        format!("ожидает оплаты {}", money(num(&c, "waiting"), &cur)),
+    ] {
         let l = label(&t);
         l.add_css_class("muted");
         stats.append(&l);
@@ -179,7 +186,13 @@ fn view(app: &Rc<App>, data: &Value) -> Widget {
         nl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
         line.append(&nl);
         let invoiced = !text_of(e, "invoice").is_empty() && !e["invoice"].is_null() && e["invoice"] != json!(false);
-        let state = if e["end"].is_null() || text_of(e, "end").is_empty() { "идёт" } else if invoiced { "в счёте" } else { "" };
+        let state = if e["end"].is_null() || text_of(e, "end").is_empty() {
+            "идёт"
+        } else if invoiced {
+            "в счёте"
+        } else {
+            ""
+        };
         let st = label(state);
         st.add_css_class("muted");
         line.append(&st);

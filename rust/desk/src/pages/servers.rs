@@ -9,16 +9,25 @@ use serde_json::{json, Value};
 use super::common::{input, live, run, run_plain, sure, tag_line, tag_text};
 use crate::app::{button, column, label, row, text_of, App};
 
+/// Виды туннелей для выбора в форме.
 const KINDS: [(&str, &str); 3] = [("L", "-L  порт сервера к себе"), ("R", "-R  свой порт на сервер"), ("D", "-D  SOCKS-прокси")];
 
+/// Страница «Сервера»: серверы и туннели с обновлением каждые 3 секунды.
 pub fn page(app: &Rc<App>) -> Widget {
     live(app, "servers", "servers", 3, view)
 }
 
+/// Стилевой класс состояния туннеля: работает, подключается, ошибка, выключен.
 fn state_class(state: &str) -> &'static str {
-    match state { "on" => "on-state", "wait" => "wait-state", "error" => "error-state", _ => "off-state" }
+    match state {
+        "on" => "on-state",
+        "wait" => "wait-state",
+        "error" => "error-state",
+        _ => "off-state",
+    }
 }
 
+/// Содержимое страницы: блок серверов и блок туннелей.
 fn view(app: &Rc<App>, data: &Value) -> Widget {
     let page = column(16);
     page.append(&servers_block(app, data));
@@ -26,6 +35,7 @@ fn view(app: &Rc<App>, data: &Value) -> Widget {
     page.upcast()
 }
 
+/// Заголовок блока с кнопкой добавления.
 fn heading(text: &str, add_text: &str, on: impl Fn() + 'static) -> gtk4::Box {
     let head = row(8);
     let h = label(&text.to_uppercase());
@@ -39,6 +49,7 @@ fn heading(text: &str, add_text: &str, on: impl Fn() + 'static) -> gtk4::Box {
     head
 }
 
+/// Блок «Серверы»: список, добавление и правка («+ сервер»), а также убранные из ~/.ssh/config, которых можно вернуть.
 fn servers_block(app: &Rc<App>, data: &Value) -> gtk4::Box {
     let block = column(8);
     block.add_css_class("block");
@@ -104,7 +115,11 @@ fn servers_block(app: &Rc<App>, data: &Value) -> gtk4::Box {
     }
     if !hidden.is_empty() {
         let shown = app.flag("show-hidden") == "1";
-        let b = button(&if shown { "скрыть список убранных".to_string() } else { format!("убранные из ~/.ssh/config · {}", hidden.len()) });
+        let b = button(&if shown {
+            "скрыть список убранных".to_string()
+        } else {
+            format!("убранные из ~/.ssh/config · {}", hidden.len())
+        });
         b.add_css_class("soft");
         let a = app.clone();
         b.connect_clicked(move |_| {
@@ -131,6 +146,7 @@ fn servers_block(app: &Rc<App>, data: &Value) -> gtk4::Box {
     block
 }
 
+/// Строка сервера: название и адрес; кнопки «проверить» (доступ), «подключиться» (терминал с ssh), «туннель», «копировать» адрес, «изм.» и «убрать» (с подтверждением).
 fn server_row(app: &Rc<App>, s: &Value) -> gtk4::Box {
     let addr = text_of(s, "server");
     let line = row(16);
@@ -176,8 +192,13 @@ fn server_row(app: &Rc<App>, s: &Value) -> gtk4::Box {
         a.redraw_page();
         a.call_bg("server_check", json!({"server": srv}), move |app, done| {
             match done {
-                Ok(v) => { app.cache.borrow_mut().insert(key, v); }
-                Err(e) => { app.cache.borrow_mut().remove(&key); app.fail(&e); }
+                Ok(v) => {
+                    app.cache.borrow_mut().insert(key, v);
+                }
+                Err(e) => {
+                    app.cache.borrow_mut().remove(&key);
+                    app.fail(&e);
+                }
             }
             if app.page_name() == "servers" {
                 app.redraw_page();
@@ -221,6 +242,7 @@ fn server_row(app: &Rc<App>, s: &Value) -> gtk4::Box {
     line
 }
 
+/// Открыть форму туннеля (новый или правка); введённое запоминается в черновиках.
 fn open_tunnel(app: &Rc<App>, values: &[(&str, String)], editing: &str) {
     app.clear_drafts(&["tname", "tnote", "tserver", "tport", "ttarget", "tkind", "ttags"]);
     app.set_flag("tunnel-open", "1");
@@ -231,12 +253,14 @@ fn open_tunnel(app: &Rc<App>, values: &[(&str, String)], editing: &str) {
     app.redraw_page();
 }
 
+/// Закрыть форму туннеля и забыть черновики.
 fn close_tunnel(app: &Rc<App>) {
     app.set_flag("tunnel-open", "");
     app.set_flag("tunnel-edit", "");
     app.clear_drafts(&["tname", "tnote", "tserver", "tport", "ttarget", "tkind", "ttags"]);
 }
 
+/// Блок «Туннели»: список и форма добавления.
 fn tunnels_block(app: &Rc<App>, data: &Value) -> gtk4::Box {
     let block = column(8);
     block.add_css_class("block");
@@ -250,7 +274,10 @@ fn tunnels_block(app: &Rc<App>, data: &Value) -> gtk4::Box {
             let (a, editing) = (app.clone(), editing.clone());
             Rc::new(move || {
                 let d = |k: &str| a.draft(k);
-                let kind = match d("tkind") { k if k.is_empty() => "L".to_string(), k => k };
+                let kind = match d("tkind") {
+                    k if k.is_empty() => "L".to_string(),
+                    k => k,
+                };
                 let args = json!({"name": d("tname"), "note": d("tnote"), "server": d("tserver"), "port": d("tport"), "target": d("ttarget"), "kind": kind, "old": editing, "tags": d("ttags")});
                 run(&a, "tunnel_save", args, None, |app, done| {
                     if done.is_some() {
@@ -337,6 +364,7 @@ fn tunnels_block(app: &Rc<App>, data: &Value) -> gtk4::Box {
     block
 }
 
+/// Строка туннеля: состояние и описание; «включить»/«выключить», «в терминале» (ввести пароль вручную), «копировать» команду, «изм.» и удаление с подтверждением.
 fn tunnel_row(app: &Rc<App>, t: &Value) -> gtk4::Box {
     let id = text_of(t, "id");
     let state = text_of(t, "state");
@@ -388,8 +416,19 @@ fn tunnel_row(app: &Rc<App>, t: &Value) -> gtk4::Box {
     let edit = button("изм.");
     let (a, t2) = (app.clone(), t.clone());
     edit.connect_clicked(move |_| {
-        open_tunnel(&a, &[("tname", text_of(&t2, "name")), ("tnote", text_of(&t2, "note")), ("tserver", text_of(&t2, "server")), ("tport", text_of(&t2, "port")),
-            ("ttarget", text_of(&t2, "target")), ("tkind", text_of(&t2, "kind")), ("ttags", tag_text(&t2["tags"]))], &text_of(&t2, "id"));
+        open_tunnel(
+            &a,
+            &[
+                ("tname", text_of(&t2, "name")),
+                ("tnote", text_of(&t2, "note")),
+                ("tserver", text_of(&t2, "server")),
+                ("tport", text_of(&t2, "port")),
+                ("ttarget", text_of(&t2, "target")),
+                ("tkind", text_of(&t2, "kind")),
+                ("ttags", tag_text(&t2["tags"])),
+            ],
+            &text_of(&t2, "id"),
+        );
     });
     acts.append(&edit);
     let copy = button("копировать");

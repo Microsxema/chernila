@@ -11,8 +11,17 @@ use serde_json::{json, Value};
 use crate::app::{button, column, label, row, text_of, App};
 use crate::pages::system::size;
 
-const APPS: [(&str, &str); 8] = [("webstorm", "WebStorm"), ("goland", "GoLand"), ("claude", "claude"), ("claude-resume", "claude resume"),
-    ("codex", "codex"), ("codex-resume", "codex resume"), ("terminal", "терминал"), ("files", "файлы")];
+/// Кнопки открытия проекта: ключ приложения и подпись.
+const APPS: [(&str, &str); 8] = [
+    ("webstorm", "WebStorm"),
+    ("goland", "GoLand"),
+    ("claude", "claude"),
+    ("claude-resume", "claude resume"),
+    ("codex", "codex"),
+    ("codex-resume", "codex resume"),
+    ("terminal", "терминал"),
+    ("files", "файлы"),
+];
 
 /// Какое чтение нужно карточке.
 pub fn call_of(kind: &str) -> &'static str {
@@ -25,10 +34,12 @@ pub fn call_of(kind: &str) -> &'static str {
     }
 }
 
+/// Ключ кэша страницы для этого запроса.
 fn key(method: &str) -> String {
     format!("pin:{method}")
 }
 
+/// Выполнить действие карточки в фоне, показать подсказку и обновить закреплённые карточки.
 fn act(app: &Rc<App>, method: &str, args: Value, message: Option<&'static str>) {
     app.call_bg(method, args, move |app, done| {
         match done {
@@ -44,12 +55,14 @@ fn act(app: &Rc<App>, method: &str, args: Value, message: Option<&'static str>) 
     });
 }
 
+/// Мелкая приглушённая подпись.
 fn small(text: &str) -> gtk4::Label {
     let l = label(text);
     l.add_css_class("muted");
     l
 }
 
+/// Маленькая кнопка в карточке; `main` делает её заметной.
 fn tool(text: &str, main: bool, on: impl Fn() + 'static) -> gtk4::Button {
     let b = button(text);
     b.add_css_class(if main { "main" } else { "soft" });
@@ -58,6 +71,7 @@ fn tool(text: &str, main: bool, on: impl Fn() + 'static) -> gtk4::Button {
     b
 }
 
+/// Переключатель в карточке.
 fn switch(on: bool, change: impl Fn() + 'static) -> Switch {
     let s = Switch::new();
     s.set_active(on);
@@ -80,10 +94,12 @@ fn short_name(text: &str) -> gtk4::Label {
     l
 }
 
+/// Надпись «не найдено» для карточки, чей предмет уже удалён.
 fn lost(what: &str) -> Widget {
     small(&format!("{what} не найдено: удалите карточку (×).")).upcast()
 }
 
+/// Строка карточки: слева текст, справа действие.
 fn item(left: &impl IsA<Widget>, right: &impl IsA<Widget>) -> GBox {
     let r = row(8);
     left.set_hexpand(true);
@@ -92,6 +108,7 @@ fn item(left: &impl IsA<Widget>, right: &impl IsA<Widget>) -> GBox {
     r
 }
 
+/// Ряд с переносом, куда складываются кнопки.
 fn wrap_row() -> gtk4::FlowBox {
     let f = gtk4::FlowBox::new();
     f.set_selection_mode(gtk4::SelectionMode::None);
@@ -101,6 +118,7 @@ fn wrap_row() -> gtk4::FlowBox {
     f
 }
 
+/// Ряд кнопок с переносом по строкам.
 fn tools_row(items: Vec<gtk4::Button>) -> gtk4::FlowBox {
     let f = wrap_row();
     for b in items {
@@ -109,6 +127,7 @@ fn tools_row(items: Vec<gtk4::Button>) -> gtk4::FlowBox {
     f
 }
 
+/// Содержимое закреплённой карточки по её виду: сервер, туннель, проект, клиент или панель (серверы, туннели, проекты, система, переключатели).
 fn view(app: &Rc<App>, pin: &Value, data: &Value) -> Widget {
     let kind = text_of(pin, "kind");
     let reference = text_of(pin, "ref");
@@ -125,7 +144,12 @@ fn view(app: &Rc<App>, pin: &Value, data: &Value) -> Widget {
             let checked = app.cache.borrow().get(&format!("check-{reference}")).cloned();
             if let Some(c) = checked {
                 let l = label(&text_of(&c, "text"));
-                l.add_css_class(match text_of(&c, "state").as_str() { "on" => "on-state", "wait" => "wait-state", "error" => "error-state", _ => "off-state" });
+                l.add_css_class(match text_of(&c, "state").as_str() {
+                    "on" => "on-state",
+                    "wait" => "wait-state",
+                    "error" => "error-state",
+                    _ => "off-state",
+                });
                 out.append(&l);
             }
             let (a, srv) = (app.clone(), reference.clone());
@@ -163,7 +187,12 @@ fn view(app: &Rc<App>, pin: &Value, data: &Value) -> Widget {
             let (a, id) = (app.clone(), reference.clone());
             r.append(&switch(up, move || act(&a, "tunnel_toggle", json!({"id": id}), None)));
             let st = label(&text_of(&t, "text"));
-            st.add_css_class(match state.as_str() { "on" => "on-state", "wait" => "wait-state", "error" => "error-state", _ => "off-state" });
+            st.add_css_class(match state.as_str() {
+                "on" => "on-state",
+                "wait" => "wait-state",
+                "error" => "error-state",
+                _ => "off-state",
+            });
             r.append(&st);
             out.append(&r);
             out.append(&small(&text_of(&t, "describe")));
@@ -237,13 +266,18 @@ fn view(app: &Rc<App>, pin: &Value, data: &Value) -> Widget {
             let num = |k: &str| c[k].as_f64().unwrap_or(0.0);
             let cur = text_of(&c, "currency");
             let sum = |v: f64| crate::pages::wish::money(v, &cur);
-            let hhmm = |h: f64| { let m = (h * 60.0).round() as i64; format!("{}:{:02}", m / 60, m % 60) };
+            let hhmm = |h: f64| {
+                let m = (h * 60.0).round() as i64;
+                format!("{}:{:02}", m / 60, m % 60)
+            };
             out.append(&label(&format!("этот месяц {} · {}", hhmm(num("month_hours")), sum(num("month_sum")))));
             out.append(&small(&format!("без счёта {} · ждём оплату {}", hhmm(num("open_hours")), sum(num("waiting")))));
             let running = &data["running"];
             let (a, id) = (app.clone(), reference.clone());
             if running.is_object() && text_of(running, "client") == reference {
-                out.append(&tools_row(vec![tool(&format!("■ стоп  {}", text_of(running, "spent")), true, move || act(&a, "timer_stop", json!({}), None))]));
+                out.append(&tools_row(vec![tool(&format!("■ стоп  {}", text_of(running, "spent")), true, move || {
+                    act(&a, "timer_stop", json!({}), None)
+                })]));
             } else {
                 out.append(&tools_row(vec![tool("▶ начать", true, move || act(&a, "timer_start", json!({"client": id, "note": ""}), None))]));
             }
@@ -296,6 +330,7 @@ fn view(app: &Rc<App>, pin: &Value, data: &Value) -> Widget {
     out.upcast()
 }
 
+/// Заполнить карточку: сразу показывает прошлое чтение из кэша, потом обновляет свежим.
 fn fill(app: &Rc<App>, root: &GBox, pin: &Value) {
     crate::app::clear(root);
     let cached = app.cache.borrow().get(&key(call_of(&text_of(pin, "kind")))).cloned();

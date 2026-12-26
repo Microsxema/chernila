@@ -15,16 +15,40 @@ use super::common::{run, run_plain, sure};
 use super::search;
 use crate::app::{button, column, label, row, text_of, App};
 
-const SECTIONS: [(&str, &str); 7] = [("data", "Данные и git"), ("spaces", "Пространства"), ("behavior", "Поведение"), ("tags", "Теги"),
-    ("icons", "Значки в панели"), ("keys", "Клавиши"), ("debug", "Отладка")];
+/// Разделы настроек: ключ и подпись в меню слева.
+const SECTIONS: [(&str, &str); 7] = [
+    ("data", "Данные и git"),
+    ("spaces", "Пространства"),
+    ("behavior", "Поведение"),
+    ("tags", "Теги"),
+    ("icons", "Значки в панели"),
+    ("keys", "Клавиши"),
+    ("debug", "Отладка"),
+];
 
-const KEYS: [(&str, &str); 4] = [("Esc", "опустить стол, закрыть окно"), ("Ctrl+K", "поиск"),
-    ("Ctrl+V", "снимок из буфера: стикер, заметка, вишлист"), ("Ctrl+Shift+S", "режим стримера: скрыть адреса, суммы и тексты")];
+/// Сочетания клавиш самого стола (не sway); показываются в «Клавиши» отдельной группой.
+const KEYS: [(&str, &str); 4] = [
+    ("Esc", "опустить стол, закрыть окно"),
+    ("Ctrl+K", "поиск"),
+    ("Ctrl+V", "снимок из буфера: стикер, заметка, вишлист"),
+    ("Ctrl+Shift+S", "режим стримера: скрыть адреса, суммы и тексты"),
+];
 
-const CHANGES: [(&str, &str); 10] = [("/notes/img/", "снимки"), ("/notes/", "заметки"), ("tasks.json", "задачи"), ("stickers.json", "стикеры"),
-    ("canvas.json", "расстановка на холсте"), ("zones.json", "расстановка на холсте"), ("wishlist/", "вишлист"), ("projects", "проекты"),
-    ("servers", "сервера и туннели"), ("tunnels", "сервера и туннели")];
+/// Как называть изменённые файлы на кнопке «commit & push»: часть пути и название группы.
+const CHANGES: [(&str, &str); 10] = [
+    ("/notes/img/", "снимки"),
+    ("/notes/", "заметки"),
+    ("tasks.json", "задачи"),
+    ("stickers.json", "стикеры"),
+    ("canvas.json", "расстановка на холсте"),
+    ("zones.json", "расстановка на холсте"),
+    ("wishlist/", "вишлист"),
+    ("projects", "проекты"),
+    ("servers", "сервера и туннели"),
+    ("tunnels", "сервера и туннели"),
+];
 
+/// Страница «Настройки»: меню разделов слева и содержимое выбранного справа (раздел помнится в флаге «section»).
 pub fn page(app: &Rc<App>) -> Widget {
     let mut section = app.flag("section");
     if !SECTIONS.iter().any(|s| s.0 == section) {
@@ -53,7 +77,8 @@ pub fn page(app: &Rc<App>) -> Widget {
 
     let holder = column(12);
     holder.set_hexpand(true);
-    let scroll = ScrolledWindow::builder().child(&holder).hexpand(true).vexpand(true).hscrollbar_policy(gtk4::PolicyType::Never).overlay_scrolling(false).build();
+    let scroll =
+        ScrolledWindow::builder().child(&holder).hexpand(true).vexpand(true).hscrollbar_policy(gtk4::PolicyType::Never).overlay_scrolling(false).build();
     // над прокруткой: то, что должно оставаться на виду (поиск по клавишам)
     let bar = row(8);
     bar.set_visible(false);
@@ -124,12 +149,14 @@ fn fetch(app: &Rc<App>, holder: &GBox, method: &'static str, view: fn(&Rc<App>, 
     });
 }
 
+/// Приглушённая подпись.
 fn muted(text: &str) -> gtk4::Label {
     let l = label(text);
     l.add_css_class("muted");
     l
 }
 
+/// Заголовок блока: заглавными буквами, мелким шрифтом.
 fn head(text: &str) -> gtk4::Label {
     let l = label(&text.to_uppercase());
     l.add_css_class("head4");
@@ -137,28 +164,33 @@ fn head(text: &str) -> gtk4::Label {
     l
 }
 
+/// Блок настроек: карточка с заголовком и строками.
 fn block() -> GBox {
     let b = column(8);
     b.add_css_class("block");
     b
 }
 
+/// Поле ввода с подсказкой, растягивается по ширине.
 fn field(text: &str, placeholder: &str) -> Entry {
     Entry::builder().text(text).placeholder_text(placeholder).hexpand(true).build()
 }
 
+/// Спокойная кнопка, не привлекающая внимания.
 fn soft(text: &str) -> gtk4::Button {
     let b = button(text);
     b.add_css_class("soft");
     b
 }
 
+/// Заметная оранжевая кнопка для главного действия блока.
 fn main_button(text: &str) -> gtk4::Button {
     let b = button(text);
     b.add_css_class("main");
     b
 }
 
+/// Выполнить действие по Enter в поле (до того, как Enter обработает само поле).
 fn on_enter(entry: &Entry, action: impl Fn() + 'static) {
     let keys = gtk4::EventControllerKey::new();
     keys.set_propagation_phase(gtk4::PropagationPhase::Capture);
@@ -175,6 +207,7 @@ fn on_enter(entry: &Entry, action: impl Fn() + 'static) {
 
 // --- данные и git
 
+/// Свести список изменённых файлов в короткие группы с числом файлов («заметки · 3»), по таблице CHANGES.
 fn changes_of(files: &[Value]) -> Vec<String> {
     let mut counts: Vec<(&str, usize)> = Vec::new();
     for f in files.iter().filter_map(Value::as_str).filter(|f| !f.starts_with('.')) {
@@ -187,6 +220,7 @@ fn changes_of(files: &[Value]) -> Vec<String> {
     counts.into_iter().map(|(n, c)| if c > 1 { format!("{n} · {c}") } else { n.to_string() }).collect()
 }
 
+/// Отправить (push) или забрать (pull) данные в фоне: подсказка, затем показ результата и перечитывание данных.
 fn sync(app: &Rc<App>, method: &'static str) {
     app.toast(if method == "push" { "Отправка…" } else { "Загрузка…" }, false);
     app.flush();
@@ -200,6 +234,7 @@ fn sync(app: &Rc<App>, method: &'static str) {
     });
 }
 
+/// Перезапустить стол тем же файлом и теми же аргументами (процесс заменяется, пид не меняется).
 fn restart() {
     use std::os::unix::process::CommandExt;
     if let Ok(exe) = std::env::current_exe() {
@@ -208,6 +243,7 @@ fn restart() {
     }
 }
 
+/// Спросить подтверждение и перейти на другую папку данных; пустая папка получает копию, старая остаётся.
 fn move_folder(app: &Rc<App>, path: String) {
     let a = app.clone();
     app.modal(move |b| {
@@ -237,6 +273,7 @@ fn move_folder(app: &Rc<App>, path: String) {
     });
 }
 
+/// «Данные и git»: состояние копии, подключение репозитория, адрес, папка данных и подпись коммитов.
 fn data_view(app: &Rc<App>, st: &Value) -> Widget {
     let two = column(12);
     let sync_block = block();
@@ -250,7 +287,11 @@ fn data_view(app: &Rc<App>, st: &Value) -> Widget {
     let state = column(2);
     state.add_css_class("line");
     let top = row(8);
-    let status = label(if remote.is_empty() { "● Данные хранятся только на этом компьютере" } else { "● Репозиторий подключён" });
+    let status = label(if remote.is_empty() {
+        "● Данные хранятся только на этом компьютере"
+    } else {
+        "● Репозиторий подключён"
+    });
     status.set_hexpand(true);
     status.set_xalign(0.0);
     status.add_css_class(if remote.is_empty() { "muted" } else { "ok" });
@@ -300,7 +341,9 @@ fn data_view(app: &Rc<App>, st: &Value) -> Widget {
         open.connect_clicked(move |_| run_plain(&a, "open", json!({"url": "https://github.com/new"}), None));
         top.append(&open);
         steps.append(&top);
-        for step in ["1. Создайте на GitHub пустой репозиторий, обязательно Private.", "2. Скопируйте его SSH-адрес и вставьте ниже.", "3. Нажмите «commit & push»."] {
+        for step in
+            ["1. Создайте на GitHub пустой репозиторий, обязательно Private.", "2. Скопируйте его SSH-адрес и вставьте ниже.", "3. Нажмите «commit & push»."]
+        {
             let l = muted(step);
             l.set_xalign(0.0);
             steps.append(&l);
@@ -366,7 +409,9 @@ fn data_view(app: &Rc<App>, st: &Value) -> Widget {
     let save = soft("сохранить");
     let (a, w, m) = (app.clone(), who.clone(), mail.clone());
     save.connect_clicked(move |_| {
-        run(&a, "set_author", json!({"name": w.text().to_string(), "email": m.text().to_string()}), Some("Подпись сохранена"), |a, _| a.refresh_git());
+        run(&a, "set_author", json!({"name": w.text().to_string(), "email": m.text().to_string()}), Some("Подпись сохранена"), |a, _| {
+            a.refresh_git()
+        });
     });
     let r = row(8);
     r.append(&who);
@@ -379,11 +424,18 @@ fn data_view(app: &Rc<App>, st: &Value) -> Widget {
 
 // --- пространства
 
+/// «Пространства»: переименование, выбор цвета и кнопка «+ пространство».
 fn spaces_view(app: &Rc<App>) -> Widget {
     let b = block();
     b.append(&head("пространства"));
-    let colors: Vec<String> = app.call("settings", json!({})).ok().and_then(|s| s["colors"].as_array().cloned()).unwrap_or_default()
-        .iter().filter_map(|c| c.as_str().map(String::from)).collect();
+    let colors: Vec<String> = app
+        .call("settings", json!({}))
+        .ok()
+        .and_then(|s| s["colors"].as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|c| c.as_str().map(String::from))
+        .collect();
     let spaces = app.data.borrow()["spaces"].as_array().cloned().unwrap_or_default();
     for s in &spaces {
         let id = text_of(s, "id");
@@ -441,6 +493,7 @@ fn spaces_view(app: &Rc<App>) -> Widget {
 
 // --- поведение
 
+/// Строка настройки с переключателем: название, пояснение и действие при смене.
 fn switch_line(title: &str, what: &str, on: bool, change: impl Fn(bool) + 'static) -> GBox {
     let line = column(2);
     line.add_css_class("line");
@@ -463,11 +516,13 @@ fn switch_line(title: &str, what: &str, on: bool, change: impl Fn(bool) + 'stati
     line
 }
 
+/// «Поведение»: размер текста, всплывающие уведомления и «Перечитать данные» с состоянием памяти стола.
 fn behavior_view(app: &Rc<App>, holder: &GBox) {
     let look = block();
     look.append(&head("стол"));
     let current = config::settings().get("zoom").and_then(Value::as_f64).unwrap_or(1.0);
-    let zooms: Vec<f64> = app.call("settings", json!({})).ok().and_then(|s| s["zooms"].as_array().cloned()).unwrap_or_default().iter().filter_map(Value::as_f64).collect();
+    let zooms: Vec<f64> =
+        app.call("settings", json!({})).ok().and_then(|s| s["zooms"].as_array().cloned()).unwrap_or_default().iter().filter_map(Value::as_f64).collect();
     let size = column(2);
     size.add_css_class("line");
     size.append(&label("Размер текста"));
@@ -487,9 +542,14 @@ fn behavior_view(app: &Rc<App>, holder: &GBox) {
     look.append(&size);
     let notify = config::settings().get("notify") != Some(&Value::Bool(false));
     let a = app.clone();
-    look.append(&switch_line("Всплывающие уведомления", "просроченные задачи, батарея, диск", notify, move |on| {
-        run_plain(&a, "set_setting", json!({"key": "notify", "value": on}), None);
-    }));
+    look.append(&switch_line(
+        "Всплывающие уведомления",
+        "просроченные задачи, батарея, диск",
+        notify,
+        move |on| {
+            run_plain(&a, "set_setting", json!({"key": "notify", "value": on}), None);
+        },
+    ));
     // как переключатели рядом: название слева, заметная кнопка справа, пояснения под ними
     let reload = column(2);
     reload.add_css_class("line");
@@ -525,6 +585,7 @@ fn behavior_view(app: &Rc<App>, holder: &GBox) {
 
 // --- теги
 
+/// «Теги»: все теги по всем разделам, переименование и объединение, переход ко всему помеченному.
 fn tags_view(app: &Rc<App>, holder: &GBox) {
     holder.append(&muted("Чтение…"));
     let spaces: Vec<(String, String)> = app.data.borrow()["spaces"].as_array().into_iter().flatten().map(|s| (text_of(s, "id"), text_of(s, "name"))).collect();
@@ -599,6 +660,7 @@ fn tags_view(app: &Rc<App>, holder: &GBox) {
 
 // --- значки в панели
 
+/// «Значки в панели»: замена значков приложений в трее waybar.
 fn icons_view(app: &Rc<App>, data: &Value) -> Widget {
     let b = block();
     b.append(&head("значки в панели"));
@@ -622,7 +684,11 @@ fn icons_view(app: &Rc<App>, data: &Value) -> Widget {
         line.append(&top);
         let own = text_of(item, "icon");
         let native = text_of(item, "native");
-        line.append(&muted(&if own.is_empty() { format!("родная иконка{}", if native.is_empty() { String::new() } else { format!(": {native}") }) } else { "своя иконка".into() }));
+        line.append(&muted(&if own.is_empty() {
+            format!("родная иконка{}", if native.is_empty() { String::new() } else { format!(": {native}") })
+        } else {
+            "своя иконка".into()
+        }));
         let r = row(8);
         let entry = field(&own, "файл .png/.svg или имя иконки из темы");
         r.append(&entry);
@@ -673,10 +739,7 @@ fn keys_view(app: &Rc<App>, bar: &GBox) -> Widget {
     let mut groups: Vec<crate::swaykeys::Group> = crate::swaykeys::cached(&home);
     groups.push(crate::swaykeys::Group {
         title: "Внутри стола".into(),
-        rows: KEYS
-            .iter()
-            .map(|(k, what)| crate::swaykeys::Row { keys: vec![k.to_string()], what: what.to_string(), cmd: String::new() })
-            .collect(),
+        rows: KEYS.iter().map(|(k, what)| crate::swaykeys::Row { keys: vec![k.to_string()], what: what.to_string(), cmd: String::new() }).collect(),
     });
     let root = column(12);
     bar.set_visible(true);
@@ -754,17 +817,8 @@ fn process_block() -> GBox {
     let grid = gtk4::Grid::new();
     grid.set_column_spacing(24);
     grid.set_row_spacing(4);
-    let names = [
-        "Память всего",
-        "Куча стола",
-        "Библиотеки и файлы",
-        "Пик памяти",
-        "Потоки",
-        "Открытые файлы и сокеты",
-        "Процессорное время",
-        "Работает",
-        "Кэш стола",
-    ];
+    let names =
+        ["Память всего", "Куча стола", "Библиотеки и файлы", "Пик памяти", "Потоки", "Открытые файлы и сокеты", "Процессорное время", "Работает", "Кэш стола"];
     let values: Vec<gtk4::Label> = names
         .iter()
         .enumerate()
@@ -842,14 +896,18 @@ fn process_block() -> GBox {
 
 // --- отладка и журнал
 
+/// Уровни журнала для фильтра в «Отладке»: ключ и пояснение.
 const LEVELS: [(&str, &str); 4] = [("debug", "всё"), ("info", "события и выше"), ("warn", "предупреждения и ошибки"), ("error", "только ошибки")];
+/// Сколько последних строк журнала показывать.
 const LINES: [i64; 4] = [100, 300, 1000, 3000];
 
+/// Параметры чтения журнала по выбранным уровню, числу строк и поиску.
 fn log_args(app: &App) -> Value {
     let level = app.flag("log-level");
     json!({"lines": app.flag("log-lines").parse::<i64>().unwrap_or(300), "level": if level.is_empty() { "debug".to_string() } else { level }, "query": app.flag("log-q")})
 }
 
+/// Скопировать текст в буфер обмена через wl-copy.
 fn copy(text: &str) {
     if let Ok(mut child) = Command::new("wl-copy").stdin(Stdio::piped()).spawn() {
         if let Some(mut stdin) = child.stdin.take() {
@@ -859,22 +917,34 @@ fn copy(text: &str) {
     }
 }
 
+/// «Отладка»: режим отладки, процесс стола (память, потоки, график) и журнал.
 fn debug_view(app: &Rc<App>) -> Widget {
     let b = block();
     b.append(&head("отладка и журнал"));
     let debug = config::settings().get("debug") == Some(&Value::Bool(true));
     let a = app.clone();
-    let line = switch_line("Режим отладки", "Пишет в журнал каждый запрос интерфейса с временем выполнения, команды системы, записи на диск и действия на экране. \
-        Включайте, чтобы найти причину, потом выключайте: файл растёт быстрее. Ошибки и медленные запросы пишутся всегда.", debug, move |on| {
-        run_plain(&a, "set_setting", json!({"key": "debug", "value": on}), Some(if on { "Режим отладки включён" } else { "Режим отладки выключен" }));
-    });
-    line.append(&muted("В журнале могут быть названия задач, адреса серверов и имена. Длинные тексты сокращаются, картинки и секреты не пишутся, \
-        но перед отправкой журнала кому-либо просмотрите его."));
+    let line = switch_line(
+        "Режим отладки",
+        "Пишет в журнал каждый запрос интерфейса с временем выполнения, команды системы, записи на диск и действия на экране. \
+        Включайте, чтобы найти причину, потом выключайте: файл растёт быстрее. Ошибки и медленные запросы пишутся всегда.",
+        debug,
+        move |on| {
+            run_plain(&a, "set_setting", json!({"key": "debug", "value": on}), Some(if on { "Режим отладки включён" } else { "Режим отладки выключен" }));
+        },
+    );
+    line.append(&muted(
+        "В журнале могут быть названия задач, адреса серверов и имена. Длинные тексты сокращаются, картинки и секреты не пишутся, \
+        но перед отправкой журнала кому-либо просмотрите его.",
+    ));
     b.append(&line);
 
     let level = {
         let v = app.flag("log-level");
-        if LEVELS.iter().any(|l| l.0 == v) { v } else { "debug".into() }
+        if LEVELS.iter().any(|l| l.0 == v) {
+            v
+        } else {
+            "debug".into()
+        }
     };
     let lines: i64 = app.flag("log-lines").parse().ok().filter(|n| LINES.contains(n)).unwrap_or(300);
     let query = app.flag("log-q");
@@ -898,7 +968,8 @@ fn debug_view(app: &Rc<App>) -> Widget {
     let shown: Rc<RefCell<Vec<(String, String)>>> = Rc::new(RefCell::new(vec![]));
 
     let refresh: Rc<dyn Fn()> = {
-        let (app, buffer, scroll, info, asking, first, shown) = (app.clone(), buffer.clone(), scroll.clone(), info.clone(), asking.clone(), first.clone(), shown.clone());
+        let (app, buffer, scroll, info, asking, first, shown) =
+            (app.clone(), buffer.clone(), scroll.clone(), info.clone(), asking.clone(), first.clone(), shown.clone());
         Rc::new(move || {
             if asking.get() {
                 return;
@@ -912,7 +983,8 @@ fn debug_view(app: &Rc<App>) -> Widget {
                     Ok(v) => v,
                     Err(e) => return app.fail(&e),
                 };
-                let entries: Vec<(String, String)> = got["entries"].as_array().cloned().unwrap_or_default().iter().map(|e| (text_of(e, "level").to_lowercase(), text_of(e, "text"))).collect();
+                let entries: Vec<(String, String)> =
+                    got["entries"].as_array().cloned().unwrap_or_default().iter().map(|e| (text_of(e, "level").to_lowercase(), text_of(e, "text"))).collect();
                 info.set_text(&format!("показано {} из {} · {} · {}", got["shown"], got["total"], text_of(&got, "size"), text_of(&got, "path")));
                 let first_time = first.replace(false);
                 // журнал не менялся: текст не трогаем, иначе он каждые 2 с сбрасывается и прыгает
@@ -949,7 +1021,8 @@ fn debug_view(app: &Rc<App>) -> Widget {
         r();
     });
     bar.append(&levels);
-    let counts = DropDown::new(Some(StringList::new(&LINES.map(|n| format!("{n} записей")).iter().map(String::as_str).collect::<Vec<_>>())), gtk4::Expression::NONE);
+    let counts =
+        DropDown::new(Some(StringList::new(&LINES.map(|n| format!("{n} записей")).iter().map(String::as_str).collect::<Vec<_>>())), gtk4::Expression::NONE);
     counts.set_selected(LINES.iter().position(|n| *n == lines).unwrap_or(1) as u32);
     let (a, r) = (app.clone(), refresh.clone());
     counts.connect_selected_notify(move |d| {

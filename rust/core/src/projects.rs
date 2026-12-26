@@ -7,6 +7,7 @@ use serde::Serialize;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
+/// Проект: название, папка, теги и необязательное пространство.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Project {
     pub name: String,
@@ -16,6 +17,7 @@ pub struct Project {
     pub space: Option<String>,
 }
 
+/// Подпапки в обратном алфавитном порядке: новая версия node окажется первой.
 fn sorted_dirs(pattern_dir: &Path) -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(pattern_dir).map(|r| r.flatten().map(|e| e.path()).collect()).unwrap_or_default();
     dirs.sort();
@@ -51,6 +53,7 @@ pub fn in_terminal(folder: &str, program: Option<&Path>, args: &[String]) {
     let _ = proc::detached(&mut command);
 }
 
+/// Прочитать projects.json; записи без названия или папки отбрасываются.
 pub fn load(path: &Path) -> Vec<Project> {
     load_items(path, |p| {
         Some(Some(Project {
@@ -62,6 +65,7 @@ pub fn load(path: &Path) -> Vec<Project> {
     })
 }
 
+/// Записать projects.json.
 pub fn save(path: &Path, items: &[Project]) -> crate::Result<()> {
     save_json(path, items, false)
 }
@@ -98,7 +102,13 @@ pub fn add(store: &Path, home: &Path, items: &mut Vec<Project>, text: &str, name
     }
     let (name, tags) = tags_in(name);
     let base = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let name = if !name.is_empty() { name } else if !base.is_empty() { base } else { path_text.clone() };
+    let name = if !name.is_empty() {
+        name
+    } else if !base.is_empty() {
+        base
+    } else {
+        path_text.clone()
+    };
     items.push(Project { name, path: path_text, tags, space: None });
     match save(store, items) {
         Ok(()) => String::new(),

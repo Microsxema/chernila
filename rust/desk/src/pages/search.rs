@@ -13,9 +13,12 @@ use serde_json::{json, Value};
 use super::{tasks, wish};
 use crate::app::{button, clear, column, dispatch, label, row, text_of, App, TABS};
 
+/// Порядок видов в результатах поиска по тегу.
 const ORDER: [&str; 10] = ["задача", "заметка", "стикер", "зона", "вишлист", "долг", "проект", "сервер", "туннель", "клиент"];
+/// Названия состояний записи вишлиста для показа.
 const STATES: [(&str, &str); 5] = [("want", "в планах"), ("later", "отложено"), ("playing", "в процессе"), ("done", "пройдено"), ("bought", "куплено")];
 
+/// Значок вида найденной вещи.
 fn icon(kind: &str) -> &'static str {
     match kind {
         "задача" => "▢",
@@ -31,6 +34,7 @@ fn icon(kind: &str) -> &'static str {
     }
 }
 
+/// Что открыть при выборе результата: задачу, заметку, запись вишлиста или страницу.
 enum Open {
     Task(Value),
     Note(String),
@@ -38,6 +42,7 @@ enum Open {
     Page(String),
 }
 
+/// Найденная вещь: пространство, вид, название, где лежит, теги, строка для поиска (`hay`) и что открыть.
 struct Item {
     space: String,
     kind: &'static str,
@@ -48,16 +53,19 @@ struct Item {
     open: Open,
 }
 
+/// Собрать `Item`; строка для поиска (название, текст, #теги в нижнем регистре) готовится один раз.
 fn item(space: &str, kind: &'static str, title: &str, place: &str, tags: Vec<String>, text: &str, open: Open) -> Item {
     // строка для поиска готовится один раз, а не на каждое нажатие
     let hay = format!("{title} {text} {}", tags.iter().map(|t| format!("#{t}")).collect::<Vec<_>>().join(" ")).to_lowercase();
     Item { space: space.into(), kind, title: title.into(), place: place.into(), tags, hay, open }
 }
 
+/// Теги из массива JSON.
 fn tags_of(v: &Value) -> Vec<String> {
     v.as_array().into_iter().flatten().filter_map(|t| t.as_str().map(String::from)).collect()
 }
 
+/// Теги, написанные прямо в тексте («#слово»).
 fn inline_tags(text: &str) -> Vec<String> {
     let re = regex::Regex::new(r"(?:^|\s)#([\p{L}\d_-]+)").unwrap();
     let mut out: Vec<String> = Vec::new();
@@ -70,9 +78,14 @@ fn inline_tags(text: &str) -> Vec<String> {
     out
 }
 
+/// Первая строка текста для показа (до 60 знаков) или «без текста».
 fn first_line(text: &str) -> String {
     let line = text.lines().next().unwrap_or("").trim();
-    if line.is_empty() { "без текста".into() } else { line.chars().take(60).collect() }
+    if line.is_empty() {
+        "без текста".into()
+    } else {
+        line.chars().take(60).collect()
+    }
 }
 
 /// Всё, что можно найти: пространства и общие разделы.
@@ -133,6 +146,7 @@ fn collect(api: &Api, system: &System, spaces: &[(String, String)]) -> Vec<Item>
     all
 }
 
+/// Пункты меню разделов, которые показываются, пока запрос пуст.
 fn sections() -> Vec<Rc<Item>> {
     let extra = [("wish", "Вишлист"), ("system", "Система"), ("settings", "Настройки")];
     TABS.iter().chain(extra.iter()).map(|(key, name)| Rc::new(item("", "раздел", name, "", Vec::new(), "", Open::Page((*key).into())))).collect()
@@ -145,6 +159,7 @@ fn tag_query(query: &str) -> Option<String> {
     (!rest.is_empty() && rest.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-')).then(|| rest.to_lowercase())
 }
 
+/// Результаты: запрос «#тег» — точное совпадение по тегу; слова — подстрока в готовой строке (до 30 результатов); пустой запрос — меню разделов.
 fn hits(index: &[Rc<Item>], menu: &[Rc<Item>], query: &str) -> Vec<Rc<Item>> {
     let words = query.trim().to_lowercase();
     if let Some(tag) = tag_query(query) {
@@ -158,6 +173,7 @@ fn hits(index: &[Rc<Item>], menu: &[Rc<Item>], query: &str) -> Vec<Rc<Item>> {
     menu.to_vec()
 }
 
+/// Открыть выбранное: при другом пространстве сначала переключиться на него.
 fn open(app: &Rc<App>, item: &Item) {
     if !item.space.is_empty() && item.space != app.space() {
         app.load(Some(&item.space));
@@ -176,6 +192,7 @@ fn open(app: &Rc<App>, item: &Item) {
     }
 }
 
+/// Страница поиска: поле, список результатов со стрелками и Enter, Esc возвращает назад. Индекс собирается из пространств и системных списков.
 pub fn page(app: &Rc<App>) -> Widget {
     let index: Rc<RefCell<Vec<Rc<Item>>>> = Rc::default();
     let pool: Rc<RefCell<Vec<String>>> = Rc::default();
@@ -278,7 +295,11 @@ pub fn page(app: &Rc<App>) -> Widget {
                 rows.borrow_mut().push(b);
             }
             if list.is_empty() {
-                let l = label(if tag.is_some() { "С этим тегом пока ничего нет." } else { "Ничего не найдено. Enter создаст из этого задачу." });
+                let l = label(if tag.is_some() {
+                    "С этим тегом пока ничего нет."
+                } else {
+                    "Ничего не найдено. Enter создаст из этого задачу."
+                });
                 l.add_css_class("muted");
                 found.append(&l);
             }

@@ -9,7 +9,9 @@ use serde_json::{json, Value};
 use crate::app::{button, column, label, row, text_of, App};
 use crate::media;
 
+/// Виды вишлиста для выбора: Nintendo, игры, вещи.
 const KINDS: [(&str, &str); 3] = [("nintendo", "Nintendo"), ("game", "Игры"), ("thing", "Вещи")];
+/// Состояния записи вишлиста: в планах, отложено, в процессе, пройдено, куплено.
 const STATES: [(&str, &str); 5] = [("want", "в планах"), ("later", "отложено"), ("playing", "в процессе"), ("done", "пройдено"), ("bought", "куплено")];
 
 /// Число по-русски: «30 000», «59,99».
@@ -33,6 +35,7 @@ fn number(n: f64) -> String {
     }
 }
 
+/// Сумма по-русски вместе с валютой (по умолчанию ₽).
 pub fn money(n: f64, currency: &str) -> String {
     format!("{} {}", number(n), if currency.is_empty() { "₽" } else { currency })
 }
@@ -41,7 +44,10 @@ pub fn money(n: f64, currency: &str) -> String {
 pub fn totals(items: &[&Value]) -> String {
     let mut by: Vec<(String, f64)> = Vec::new();
     for w in items {
-        let cur = match text_of(w, "currency") { c if c.is_empty() => "₽".to_string(), c => c };
+        let cur = match text_of(w, "currency") {
+            c if c.is_empty() => "₽".to_string(),
+            c => c,
+        };
         let price = w["price"].as_f64().unwrap_or(0.0);
         match by.iter_mut().find(|(c, _)| *c == cur) {
             Some((_, s)) => *s += price,
@@ -54,18 +60,27 @@ pub fn totals(items: &[&Value]) -> String {
     by.iter().map(|(c, s)| money(*s, c)).collect::<Vec<_>>().join(" · ")
 }
 
+/// «На полке»: играю или пройдено.
 fn on_shelf(w: &Value) -> bool {
     matches!(text_of(w, "state").as_str(), "playing" | "done")
 }
 
+/// Страница «Вишлист»: фильтры по состоянию, итог по валютам, обложки и добавление записи (Ctrl+V — из буфера, «+ без картинки»); отдельный блок «уже на полке».
 pub fn page(app: &Rc<App>) -> Widget {
     let data = app.data.borrow().clone();
     let filter = app.wish_filter.borrow().clone();
     let wishes = data["wishes"].as_array().cloned().unwrap_or_default();
-    let shown: Vec<&Value> = wishes.iter().filter(|w| {
-        let (state, kind) = (text_of(w, "state"), text_of(w, "kind"));
-        match filter.as_str() { "all" => state != "bought", "bought" => state == "bought", f => kind == f && state != "bought" }
-    }).collect();
+    let shown: Vec<&Value> = wishes
+        .iter()
+        .filter(|w| {
+            let (state, kind) = (text_of(w, "state"), text_of(w, "kind"));
+            match filter.as_str() {
+                "all" => state != "bought",
+                "bought" => state == "bought",
+                f => kind == f && state != "bought",
+            }
+        })
+        .collect();
     let wanted: Vec<&Value> = shown.iter().copied().filter(|w| text_of(w, "state") == "want").collect();
 
     let page = column(12);
@@ -116,6 +131,7 @@ pub fn page(app: &Rc<App>) -> Widget {
     page.upcast()
 }
 
+/// Сетка обложек записей.
 fn covers(app: &Rc<App>, items: &[&Value]) -> FlowBox {
     let flow = FlowBox::new();
     flow.set_selection_mode(gtk4::SelectionMode::None);
@@ -143,7 +159,8 @@ fn covers(app: &Rc<App>, items: &[&Value]) -> FlowBox {
         pic.set_size_request(220, 275);
         pic.set_halign(Align::Center);
         let image = text_of(w, "image");
-        let shown = (!image.is_empty()).then(|| media::thumb(&app.api.store, 480, &format!("wishlist/img/{image}"))).flatten().and_then(|p| media::picture(&p, 240));
+        let shown =
+            (!image.is_empty()).then(|| media::thumb(&app.api.store, 480, &format!("wishlist/img/{image}"))).flatten().and_then(|p| media::picture(&p, 240));
         match shown {
             Some(p) => {
                 p.set_halign(Align::Fill);
@@ -204,6 +221,7 @@ pub fn add_wish(app: &Rc<App>, image: Option<String>) {
     }
 }
 
+/// Вставить картинку из буфера как новую запись вишлиста.
 pub fn paste(app: &Rc<App>) {
     app.clipboard_image(|app, image| match image {
         Some(i) => add_wish(app, Some(i)),
@@ -211,6 +229,7 @@ pub fn paste(app: &Rc<App>) {
     });
 }
 
+/// Выпадающий список из пар «ключ, название» с выбранным ключом.
 fn dropdown(items: &[(&str, &str)], current: &str) -> DropDown {
     let list = StringList::new(&items.iter().map(|(_, n)| *n).collect::<Vec<_>>());
     let d = DropDown::new(Some(list), gtk4::Expression::NONE);
@@ -218,18 +237,26 @@ fn dropdown(items: &[(&str, &str)], current: &str) -> DropDown {
     d
 }
 
+/// Окно правки записи вишлиста.
 pub fn edit(app: &Rc<App>, wish: &Value) {
     let title_text = text_of(wish, "title");
     let title = Entry::builder().text(if title_text == "Без названия" { "" } else { &title_text }).placeholder_text("название").build();
     let price_now = wish["price"].as_f64().unwrap_or(0.0);
-    let price = Entry::builder().text(if price_now > 0.0 { number(price_now).replace('\u{a0}', "") } else { String::new() }).placeholder_text("0").hexpand(true).build();
+    let price = Entry::builder()
+        .text(if price_now > 0.0 { number(price_now).replace('\u{a0}', "") } else { String::new() })
+        .placeholder_text("0")
+        .hexpand(true)
+        .build();
     let currencies = [("₽", "₽"), ("$", "$"), ("€", "€")];
     let cur = dropdown(&currencies, &text_of(wish, "currency"));
     let kind = dropdown(&KINDS, &text_of(wish, "kind"));
     let state = dropdown(&STATES, &text_of(wish, "state"));
     let link = Entry::builder().text(text_of(wish, "link")).placeholder_text("https://…").build();
     let note = Entry::builder().text(text_of(wish, "note")).placeholder_text("примечание: дата выхода, условия покупки…").build();
-    let tags = Entry::builder().text(wish["tags"].as_array().into_iter().flatten().filter_map(|t| t.as_str().map(|s| format!("#{s}"))).collect::<Vec<_>>().join(" ")).placeholder_text("теги: #проект #клиент").build();
+    let tags = Entry::builder()
+        .text(wish["tags"].as_array().into_iter().flatten().filter_map(|t| t.as_str().map(|s| format!("#{s}"))).collect::<Vec<_>>().join(" "))
+        .placeholder_text("теги: #проект #клиент")
+        .build();
     let (a, wish) = (app.clone(), wish.clone());
     app.modal(move |b| {
         let field = |name: &str, w: &Widget| {
@@ -278,12 +305,19 @@ pub fn edit(app: &Rc<App>, wish: &Value) {
         let (x, w) = (a.clone(), wish.clone());
         save.connect_clicked(move |_| {
             x.close_modal();
-            let name = match title.text().to_string() { t if t.is_empty() => "Без названия".to_string(), t => t };
-            let price_value: f64 = price.text().replace(',', ".").chars().filter(|c| c.is_ascii_digit() || *c == '.').collect::<String>().parse().unwrap_or(0.0);
+            let name = match title.text().to_string() {
+                t if t.is_empty() => "Без названия".to_string(),
+                t => t,
+            };
+            let price_value: f64 =
+                price.text().replace(',', ".").chars().filter(|c| c.is_ascii_digit() || *c == '.').collect::<String>().parse().unwrap_or(0.0);
             let words: Vec<String> = regex::Regex::new(r"[\p{L}\d_-]+").unwrap().find_iter(&tags.text()).map(|m| m.as_str().to_lowercase()).collect();
-            x.act("update_wish", json!({"wish": w["id"], "title": name, "price": price_value, "currency": currencies[cur.selected() as usize].0,
+            x.act(
+                "update_wish",
+                json!({"wish": w["id"], "title": name, "price": price_value, "currency": currencies[cur.selected() as usize].0,
                 "kind": KINDS[kind.selected() as usize].0, "state": STATES[state.selected() as usize].0,
-                "link": link.text().to_string(), "note": note.text().to_string(), "tags": words}));
+                "link": link.text().to_string(), "note": note.text().to_string(), "tags": words}),
+            );
         });
         buttons.append(&cancel);
         buttons.append(&save);

@@ -161,7 +161,10 @@ fn store_flow() {
     let tasks_file = tmp.path().join("data/spaces").join(&space).join("tasks.json");
     std::fs::write(&tasks_file, "{сломано").unwrap();
     assert!(desk.tasks(&space).unwrap().is_empty());
-    let broken = std::fs::read_dir(tmp.path().join("data/spaces").join(&space)).unwrap().filter_map(|e| e.ok()).any(|e| e.file_name().to_string_lossy().ends_with(".broken"));
+    let broken = std::fs::read_dir(tmp.path().join("data/spaces").join(&space))
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .any(|e| e.file_name().to_string_lossy().ends_with(".broken"));
     assert!(broken);
     desk.add_task(&space, "после поломки", None).unwrap();
 }

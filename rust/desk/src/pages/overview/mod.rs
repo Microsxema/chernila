@@ -25,8 +25,8 @@ mod pins;
 mod settle;
 mod zone;
 
-pub use canvas::{drop_tools, page};
 use canvas::*;
+pub use canvas::{drop_tools, page};
 use card::*;
 use model::*;
 use picker::*;

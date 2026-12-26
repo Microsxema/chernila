@@ -4,7 +4,7 @@
 use crate::api::{args_obj, need, opt, text, text_or};
 use crate::store::{to_text_indent, Obj, Store};
 use crate::text::{norm_tags, pystr, swap_in, tag_pair, to_int, truthy};
-use crate::{controls, processes, projects, proc, servers, signals, tunnels, work};
+use crate::{controls, proc, processes, projects, servers, signals, tunnels, work};
 use crate::{Problem, Result};
 use chrono::{Local, NaiveDateTime};
 use fancy_regex::Regex;
@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
+/// Файлы со списками, которые переезжают из старой папки ~/.config/chernila в папку стола (см. adopt).
 const FILES: [&str; 4] = ["projects.json", "servers.json", "tunnels.json", "work.json"];
 /// Ключ, программа, её аргументы.
 const APPS: [(&str, &str, &[&str]); 6] = [
@@ -26,17 +27,58 @@ const APPS: [(&str, &str, &[&str]); 6] = [
     ("codex", "codex", &[]),
     ("codex-resume", "codex", &["resume"]),
 ];
+/// Допустимые расширения файла-значка для трея.
 const ICON_EXT: [&str; 3] = [".png", ".svg", ".xpm"];
+/// Сколько уведомлений хранится в журнале трея.
 const TRAY_LIMIT: usize = 100;
 
 /// Читают долго и ничего не пишут — их можно выполнять без общей очереди.
 pub const SLOW: [&str; 7] = ["servers", "server_check", "processes", "controls", "signals", "notifications", "tray_icons"];
+/// Имена команд, которые принимает `System::call` (остальные — в MORE_CALLS).
 pub const CALLS: [&str; 43] = [
-    "servers", "server_check", "processes", "controls", "signals", "notifications", "tray_icons", "projects", "project_add", "project_remove",
-    "project_space", "project_open", "server_save", "server_remove", "server_hide", "server_unhide", "server_connect", "tunnel_save",
-    "tunnel_remove", "tunnel_toggle", "tunnel_terminal", "tunnel_parse", "project_tags", "tag_rename_system", "work", "client_add",
-    "client_remove", "timer_start", "timer_stop", "hours_log", "entry_remove", "invoice", "invoice_paid", "invoice_cancel", "invoice_open",
-    "notification_remove", "notifications_clear", "tray_icon_set", "tray_icon_reset", "end_process", "monitor", "ask", "control_toggle",
+    "servers",
+    "server_check",
+    "processes",
+    "controls",
+    "signals",
+    "notifications",
+    "tray_icons",
+    "projects",
+    "project_add",
+    "project_remove",
+    "project_space",
+    "project_open",
+    "server_save",
+    "server_remove",
+    "server_hide",
+    "server_unhide",
+    "server_connect",
+    "tunnel_save",
+    "tunnel_remove",
+    "tunnel_toggle",
+    "tunnel_terminal",
+    "tunnel_parse",
+    "project_tags",
+    "tag_rename_system",
+    "work",
+    "client_add",
+    "client_remove",
+    "timer_start",
+    "timer_stop",
+    "hours_log",
+    "entry_remove",
+    "invoice",
+    "invoice_paid",
+    "invoice_cancel",
+    "invoice_open",
+    "notification_remove",
+    "notifications_clear",
+    "tray_icon_set",
+    "tray_icon_reset",
+    "end_process",
+    "monitor",
+    "ask",
+    "control_toggle",
 ];
 /// Остальные вызовы (не поместились в массив выше).
 const MORE_CALLS: [&str; 3] = ["control_slide", "media", "launch"];
@@ -44,15 +86,21 @@ const MORE_CALLS: [&str; 3] = ["control_slide", "media", "launch"];
 /// После этих вызовов окно, открытое из поднятого стола, не должно остаться под ним.
 pub const LOWERING: [&str; 7] = ["project_open", "ask", "server_connect", "tunnel_terminal", "invoice_open", "monitor", "launch"];
 
+/// Любой текст в двойных кавычках (первый подходящий).
 static QUOTED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""([^"]+)""#).unwrap());
+/// Текст между первой и последней двойной кавычкой.
 static LAST_QUOTED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""(.*)""#).unwrap());
+/// Имя значка из темы: буквы, цифры, точка, дефис, подчёркивание.
 static ICON_NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\A[\w.\-]+\z").unwrap());
+/// Идентификатор приложения в трее: как имя значка, но допускаются пробелы.
 static APP_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\A[\w.\- ]+\z").unwrap());
 
+/// Известна ли такая команда; неизвестные отклоняются до выполнения.
 pub fn knows(method: &str) -> bool {
     CALLS.contains(&method) || MORE_CALLS.contains(&method)
 }
 
+/// Системная часть ядра: проекты, серверы, туннели, учёт работы, процессы, переключатели, значки трея и уведомления. Всё приходит одним входом `call(метод, аргументы)`.
 pub struct System {
     root: PathBuf,
     home: PathBuf,
@@ -62,11 +110,13 @@ pub struct System {
     hot: AtomicU32,
 }
 
+/// Запустить программу и не ждать её; ошибки запуска не считаются ошибкой команды.
 fn spawn(program: &str, args: &[&str]) {
     log::debug!("запуск программы: {program} {}", args.join(" ").chars().take(200).collect::<String>());
     let _ = proc::detached(Command::new(program).args(args));
 }
 
+/// Любое значение, превращаемое в JSON-объект, как `Obj`; иначе пустой объект.
 fn to_obj(value: impl serde::Serialize) -> Obj {
     match serde_json::to_value(value) {
         Ok(Value::Object(o)) => o,
@@ -74,22 +124,33 @@ fn to_obj(value: impl serde::Serialize) -> Obj {
     }
 }
 
+/// Текущее местное время без часового пояса.
 fn now() -> NaiveDateTime {
     Local::now().naive_local()
 }
 
 impl System {
+    /// Создать `System` с папкой данных `root`; один раз подхватывает списки из старой папки (adopt).
     pub fn new(root: impl AsRef<Path>) -> System {
         let root = root.as_ref().to_path_buf();
         let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
         adopt(&root, &home);
-        System { root, home, lock: Mutex::new(()), errors: Mutex::new(HashMap::new()), sample: Mutex::new((processes::processes(), Instant::now())), hot: AtomicU32::new(0) }
+        System {
+            root,
+            home,
+            lock: Mutex::new(()),
+            errors: Mutex::new(HashMap::new()),
+            sample: Mutex::new((processes::processes(), Instant::now())),
+            hot: AtomicU32::new(0),
+        }
     }
 
+    /// Путь файла в папке данных.
     fn file(&self, name: &str) -> PathBuf {
         self.root.join(name)
     }
 
+    /// Единая точка входа: проверяет имя команды, берёт общий замок (кроме долгих только читающих команд из SLOW) и передаёт команду нужной группе: проекты, серверы, учёт работы, система.
     pub fn call(&self, method: &str, args: &Value) -> Result<Value> {
         if !knows(method) {
             return Err(Problem::new("Неизвестная команда"));
@@ -172,7 +233,9 @@ impl System {
                 servers::connect(&server);
                 done
             }
-            "tunnel_parse" => Ok(tunnels::parse(&s("text")?).map(|p| json!({"kind": p.kind, "server": p.server, "port": p.port, "target": p.target, "skipped": p.skipped})).unwrap_or(Value::Null)),
+            "tunnel_parse" => Ok(tunnels::parse(&s("text")?)
+                .map(|p| json!({"kind": p.kind, "server": p.server, "port": p.port, "target": p.target, "skipped": p.skipped}))
+                .unwrap_or(Value::Null)),
             "tunnel_save" => self.tunnel_save(a),
             "tunnel_remove" => {
                 let id = s("id")?;
@@ -350,6 +413,7 @@ impl System {
 
     // --- проекты ---
 
+    /// Список проектов с приложениями, которыми их можно открыть (зависит от установленных программ).
     fn projects(&self) -> Value {
         let found: HashMap<&str, Option<PathBuf>> = ["webstorm", "goland", "claude", "codex"].iter().map(|n| (*n, projects::find(&self.home, n))).collect();
         let mut apps: Vec<&str> = APPS.iter().filter(|(_, program, _)| found[program].is_some()).map(|(key, _, _)| *key).collect();
@@ -374,6 +438,7 @@ impl System {
         json!({"apps": apps, "items": items})
     }
 
+    /// Добавить папку в проекты; при заданном пространстве сразу привязывает к нему.
     fn project_add(&self, path: &str, name: &str, space: &str) -> Result<Value> {
         let file = self.file("projects.json");
         let mut items = projects::load(&file);
@@ -423,6 +488,7 @@ impl System {
         Ok(changed + counted)
     }
 
+    /// Открыть проект в терминале, файловом менеджере или IDE; папка должна быть в списке проектов.
     fn project_open(&self, path: &str, what: &str) -> Result<Value> {
         if !projects::load(&self.file("projects.json")).iter().any(|p| p.path == path) || !Path::new(path).is_dir() {
             return Err(Problem::new("Папка не найдена в проектах"));
@@ -462,38 +528,50 @@ impl System {
 
     // --- серверы и туннели ---
 
+    /// Серверы: свои (servers.json, без скрытых) плюс найденные в ~/.ssh/config.
     fn servers(&self) -> Value {
         let mine = servers::load(&self.file("servers.json"));
-        let mut own: Vec<Obj> = mine.iter().filter(|s| !s.hidden).map(|s| {
-            let mut o = to_obj(s);
-            o.insert("own".into(), true.into());
-            o
-        }).collect();
+        let mut own: Vec<Obj> = mine
+            .iter()
+            .filter(|s| !s.hidden)
+            .map(|s| {
+                let mut o = to_obj(s);
+                o.insert("own".into(), true.into());
+                o
+            })
+            .collect();
         let known: HashSet<&str> = mine.iter().map(|s| s.server.as_str()).collect();
-        let mut config: Vec<Obj> = servers::from_config(&self.home).into_iter().filter(|n| !known.contains(n.as_str())).map(|n| {
-            let mut o = Obj::new();
-            o.insert("name".into(), n.clone().into());
-            o.insert("note".into(), "из ~/.ssh/config".into());
-            o.insert("server".into(), n.into());
-            o.insert("own".into(), false.into());
-            o
-        }).collect();
+        let mut config: Vec<Obj> = servers::from_config(&self.home)
+            .into_iter()
+            .filter(|n| !known.contains(n.as_str()))
+            .map(|n| {
+                let mut o = Obj::new();
+                o.insert("name".into(), n.clone().into());
+                o.insert("note".into(), "из ~/.ssh/config".into());
+                o.insert("server".into(), n.into());
+                o.insert("own".into(), false.into());
+                o
+            })
+            .collect();
         let hidden: Vec<Value> = mine.iter().filter(|s| s.hidden).map(|s| json!({"name": s.name, "server": s.server})).collect();
         let errors = self.errors.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let lines: Vec<Value> = tunnels::load(&self.file("tunnels.json")).into_iter().map(|t| {
-            let (mut state, mut text) = tunnels::status(&t);
-            if state == "off" {
-                if let Some(error) = errors.get(&t.id) {
-                    (state, text) = ("error".into(), error.clone());
+        let lines: Vec<Value> = tunnels::load(&self.file("tunnels.json"))
+            .into_iter()
+            .map(|t| {
+                let (mut state, mut text) = tunnels::status(&t);
+                if state == "off" {
+                    if let Some(error) = errors.get(&t.id) {
+                        (state, text) = ("error".into(), error.clone());
+                    }
                 }
-            }
-            let mut o = to_obj(&t);
-            o.insert("state".into(), state.into());
-            o.insert("text".into(), text.into());
-            o.insert("describe".into(), tunnels::describe(&t).into());
-            o.insert("command".into(), tunnels::command(&t, &["-N".to_string()]).join(" ").into());
-            Value::Object(o)
-        }).collect();
+                let mut o = to_obj(&t);
+                o.insert("state".into(), state.into());
+                o.insert("text".into(), text.into());
+                o.insert("describe".into(), tunnels::describe(&t).into());
+                o.insert("command".into(), tunnels::command(&t, &["-N".to_string()]).join(" ").into());
+                Value::Object(o)
+            })
+            .collect();
         for s in own.iter_mut().chain(config.iter_mut()) {
             let server = s["server"].as_str().unwrap_or("").to_string();
             s.insert("command".into(), format!("ssh {}", servers::destination(&server)).into());
@@ -502,6 +580,7 @@ impl System {
         json!({"servers": all, "tunnels": lines, "hidden": hidden})
     }
 
+    /// Сохранить сервер (адрес user@host, имя, заметка, теги); `old` — прежний адрес при переименовании.
     fn server_save(&self, name: &str, server: &str, note: &str, old: &str, tags: Option<&Value>) -> Result<Value> {
         let address = servers::address(server);
         if address.is_empty() {
@@ -545,6 +624,7 @@ impl System {
         Ok(Value::Null)
     }
 
+    /// Проверка, что сервер есть среди своих или в ssh-конфиге.
     fn known(&self, server: &str) -> Result<()> {
         let mine = servers::load(&self.file("servers.json"));
         if !mine.iter().any(|s| s.server == server) && !servers::from_config(&self.home).iter().any(|n| n == server) {
@@ -553,10 +633,12 @@ impl System {
         Ok(())
     }
 
+    /// Туннель по ключу или ошибка «Туннель не найден».
     fn tunnel(&self, key: &str) -> Result<tunnels::Tunnel> {
         tunnels::load(&self.file("tunnels.json")).into_iter().find(|t| t.id == key).ok_or_else(|| Problem::new("Туннель не найден"))
     }
 
+    /// Создать или изменить SSH-туннель (имя, заметка, вид, порт, сервер, цель, теги); при изменении работающий туннель останавливается, настройки проверяются до записи.
     fn tunnel_save(&self, a: &Obj) -> Result<Value> {
         let file = self.file("tunnels.json");
         let old = text_or(a, "old", "");
@@ -591,6 +673,7 @@ impl System {
         Ok(Value::Null)
     }
 
+    /// Включить туннель или выключить, если он уже работает или ждёт; причина неудачного запуска запоминается.
     fn tunnel_toggle(&self, id: &str) -> Result<Value> {
         let t = self.tunnel(id)?;
         let mut errors = self.errors.lock().unwrap_or_else(|e| e.into_inner());
@@ -606,6 +689,7 @@ impl System {
         Ok(Value::Null)
     }
 
+    /// Остановить туннель и открыть то же подключение в терминале, чтобы ввести пароль или подтвердить ключ вручную.
     fn tunnel_terminal(&self, id: &str) -> Result<Value> {
         let t = self.tunnel(id)?;
         tunnels::stop(&t);
@@ -624,23 +708,32 @@ impl System {
 
     // --- часы и счета ---
 
+    /// Учёт работы: клиенты с итогами, записи часов, счета.
     fn work(&self) -> Value {
         let data = work::load(&self.file("work.json"));
         let at = now();
         let spent = |e: &Value| work::clock(work::hours(e, at));
-        let clients: Vec<Value> = data.clients.iter().map(|c| {
-            let mut o = c.as_object().cloned().unwrap_or_default();
-            o.extend(work::totals(&data, c, at));
-            o.insert("used".into(), data.entries.iter().any(|e| e["client"] == c["id"]).into());
-            Value::Object(o)
-        }).collect();
+        let clients: Vec<Value> = data
+            .clients
+            .iter()
+            .map(|c| {
+                let mut o = c.as_object().cloned().unwrap_or_default();
+                o.extend(work::totals(&data, c, at));
+                o.insert("used".into(), data.entries.iter().any(|e| e["client"] == c["id"]).into());
+                Value::Object(o)
+            })
+            .collect();
         let mut sorted: Vec<&Value> = data.entries.iter().collect();
         sorted.sort_by(|a, b| b["start"].as_str().cmp(&a["start"].as_str()));
-        let entries: Vec<Value> = sorted.into_iter().take(200).map(|e| {
-            let mut o = e.as_object().cloned().unwrap_or_default();
-            o.insert("spent".into(), spent(e).into());
-            Value::Object(o)
-        }).collect();
+        let entries: Vec<Value> = sorted
+            .into_iter()
+            .take(200)
+            .map(|e| {
+                let mut o = e.as_object().cloned().unwrap_or_default();
+                o.insert("spent".into(), spent(e).into());
+                Value::Object(o)
+            })
+            .collect();
         let running = work::running(&data).map(|e| {
             let mut o = e.as_object().cloned().unwrap_or_default();
             o.insert("spent".into(), spent(e).into());
@@ -649,6 +742,7 @@ impl System {
         json!({"clients": clients, "entries": entries, "invoices": data.invoices.iter().rev().collect::<Vec<_>>(), "running": running})
     }
 
+    /// Прочитать work.json, применить действие и записать обратно.
     fn change<T>(&self, action: impl FnOnce(&mut work::Work) -> Result<T>) -> Result<T> {
         let file = self.file("work.json");
         let mut data = work::load(&file);
@@ -657,13 +751,16 @@ impl System {
         Ok(result)
     }
 
+    /// Открыть счёт; только свои .md-файлы из папок счетов, чужие пути отклоняются.
     fn invoice_open(&self, id: &str) -> Result<Value> {
         let data = work::load(&self.file("work.json"));
         let path = data.invoices.iter().find(|i| i["id"] == id).and_then(|b| b["file"].as_str()).map(PathBuf::from);
         // открываем только свои .md: список мог прийти из репозитория
         let allowed: Vec<PathBuf> = [self.file("invoices"), self.home.join("Documents/chernila-счета")].iter().filter_map(|p| p.canonicalize().ok()).collect();
         let ok = path.as_ref().is_some_and(|p| {
-            p.extension().is_some_and(|e| e == "md") && p.is_file() && p.canonicalize().ok().and_then(|r| r.parent().map(Path::to_path_buf)).is_some_and(|d| allowed.contains(&d))
+            p.extension().is_some_and(|e| e == "md")
+                && p.is_file()
+                && p.canonicalize().ok().and_then(|r| r.parent().map(Path::to_path_buf)).is_some_and(|d| allowed.contains(&d))
         });
         if !ok {
             return Err(Problem::new("Файл счёта не найден"));
@@ -674,10 +771,13 @@ impl System {
 
     // --- процессы и переключатели ---
 
+    /// Процессы, которые нельзя завершать из стола: сам стол и список processes::KEEP.
     fn keep(name: &str) -> bool {
-        processes::KEEP.contains(&name) || name == "chernila-desk" || name.starts_with("WebKit") // WebKit — это сам стол
+        processes::KEEP.contains(&name) || name == "chernila-desk" || name.starts_with("WebKit")
+        // WebKit — это сам стол
     }
 
+    /// Процессы, сгруппированные по имени, с загрузкой процессора с прошлого замера; замер обновляется не чаще раза в секунду.
     fn processes(&self) -> Result<Value> {
         let current = processes::processes();
         let moment = Instant::now();
@@ -689,10 +789,13 @@ impl System {
         }
         drop(sample);
         let meminfo = std::fs::read_to_string("/proc/meminfo")?;
-        let info: HashMap<&str, u64> = meminfo.lines().filter_map(|l| {
-            let (k, v) = l.split_once(':')?;
-            Some((k, v.split_whitespace().next()?.parse::<u64>().ok()? * 1024))
-        }).collect();
+        let info: HashMap<&str, u64> = meminfo
+            .lines()
+            .filter_map(|l| {
+                let (k, v) = l.split_once(':')?;
+                Some((k, v.split_whitespace().next()?.parse::<u64>().ok()? * 1024))
+            })
+            .collect();
         let total = info.get("MemTotal").copied().unwrap_or(0);
         let used = total.saturating_sub(info.get("MemAvailable").copied().unwrap_or(0));
         let cpu = groups.iter().map(|g| g.cpu).sum::<f64>().min(100.0);
@@ -705,10 +808,12 @@ impl System {
                 chosen.push(g);
             }
         }
-        let list: Vec<Value> = chosen.iter().map(|g| json!({"name": g.name, "cpu": g.cpu, "memory": g.memory, "count": g.pids.len(), "keep": Self::keep(&g.name)})).collect();
+        let list: Vec<Value> =
+            chosen.iter().map(|g| json!({"name": g.name, "cpu": g.cpu, "memory": g.memory, "count": g.pids.len(), "keep": Self::keep(&g.name)})).collect();
         Ok(json!({"cpu": cpu, "used": used, "total": total, "groups": list}))
     }
 
+    /// Завершить все процессы с таким именем; защищённые (keep) завершать нельзя.
     fn end_process(&self, name: &str) -> Result<Value> {
         if Self::keep(name) {
             return Err(Problem::new("Эту программу удалить нельзя: без неё стол не работает"));
@@ -721,6 +826,7 @@ impl System {
         Ok(Value::Null)
     }
 
+    /// Состояния переключателей и ползунков и текущий трек плеера.
     fn controls(&self) -> Value {
         let playing = controls::output("playerctl", &["metadata", "--format", "{{title}}\n{{artist}}"]);
         let mut music: Vec<String> = playing.split('\n').map(String::from).collect();
@@ -736,10 +842,12 @@ impl System {
 
     // --- значки в панели (трее waybar): замены иконок лежат в отдельном файле, который подключён к конфигу waybar
 
+    /// Файл замен значков трея для waybar: ~/.config/waybar/chernila-tray.jsonc.
     fn bar_file(&self) -> PathBuf {
         self.home.join(".config/waybar/chernila-tray.jsonc")
     }
 
+    /// Прочитать замены значков из файла waybar (строки-комментарии отбрасываются).
     fn bar_read(&self) -> Vec<(String, String)> {
         let Ok(text) = std::fs::read_to_string(self.bar_file()) else { return vec![] };
         let body: String = text.split_inclusive('\n').filter(|l| !l.trim_start().starts_with("//")).collect();
@@ -749,10 +857,12 @@ impl System {
         }
     }
 
+    /// Подключён ли этот файл в конфиге waybar.
     fn bar_included(&self) -> bool {
         std::fs::read_to_string(self.home.join(".config/waybar/config.jsonc")).is_ok_and(|t| t.contains("chernila-tray.jsonc"))
     }
 
+    /// Записать замены значков в файл waybar; файл целиком принадлежит столу.
     fn bar_write(&self, icons: &[(String, String)]) -> Result<()> {
         let path = self.bar_file();
         if let Some(parent) = path.parent() {
@@ -760,7 +870,13 @@ impl System {
         }
         let map: Obj = icons.iter().map(|(k, v)| (k.clone(), Value::from(v.clone()))).collect();
         let body = to_text_indent(&json!({"tray": {"icons": map}}), b"    ")?;
-        std::fs::write(&path, format!("// chernila: замены значков в трее, файл переписывает «Рабочий стол» (Настройки → Значки в панели)\n{}", body.trim_end_matches('\n').to_string() + "\n"))?;
+        std::fs::write(
+            &path,
+            format!(
+                "// chernila: замены значков в трее, файл переписывает «Рабочий стол» (Настройки → Значки в панели)\n{}",
+                body.trim_end_matches('\n').to_string() + "\n"
+            ),
+        )?;
         log::info!("значки трея записаны: {} замен", icons.len());
         if self.bar_included() {
             let _ = proc::run(Command::new("pkill").args(["-SIGUSR2", "-x", "waybar"]), Duration::from_secs(3)); // waybar перечитывает конфиг
@@ -769,6 +885,7 @@ impl System {
         Ok(())
     }
 
+    /// Вызвать `busctl --user` с ограничением в 3 секунды; пустая строка, если ответа нет.
     fn bus(args: &[&str]) -> String {
         let mut all = vec!["--user"];
         all.extend(args);
@@ -783,7 +900,13 @@ impl System {
 
     /// Что сейчас лежит в трее: [{id, title, native}] (по данным StatusNotifier).
     fn bar_live(&self) -> Vec<Obj> {
-        let listed = Self::bus(&["get-property", "org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", "org.kde.StatusNotifierWatcher", "RegisteredStatusNotifierItems"]);
+        let listed = Self::bus(&[
+            "get-property",
+            "org.kde.StatusNotifierWatcher",
+            "/StatusNotifierWatcher",
+            "org.kde.StatusNotifierWatcher",
+            "RegisteredStatusNotifierItems",
+        ]);
         let mut found = Vec::new();
         for entry in QUOTED.captures_iter(&listed).flatten().map(|c| c[1].to_string()) {
             let (dest, rest) = entry.split_once('/').map(|(d, r)| (d.to_string(), r.to_string())).unwrap_or((entry.clone(), String::new()));
@@ -802,34 +925,48 @@ impl System {
             }
         }
         // порядок полей как в Python: id, title, native
-        found.into_iter().map(|o| {
-            let mut r = Obj::new();
-            for k in ["id", "title", "native"] {
-                r.insert(k.into(), o[k].clone());
-            }
-            r
-        }).collect()
+        found
+            .into_iter()
+            .map(|o| {
+                let mut r = Obj::new();
+                for k in ["id", "title", "native"] {
+                    r.insert(k.into(), o[k].clone());
+                }
+                r
+            })
+            .collect()
     }
 
+    /// Приложения в трее: запущенные сейчас и те, у кого есть замена значка; с заменой, признаком «запущено», библиотекой своих значков и сведениями о файле waybar.
     fn tray_icons(&self) -> Value {
         let own = self.bar_read();
         let live = self.bar_live();
         let seen: HashSet<String> = live.iter().map(|i| i["id"].as_str().unwrap_or("").to_string()).collect();
-        let mut items: Vec<Value> = live.into_iter().map(|mut item| {
-            let id = item["id"].as_str().unwrap_or("").to_string();
-            item.insert("icon".into(), own.iter().find(|(k, _)| *k == id).map(|(_, v)| v.clone()).unwrap_or_default().into());
-            item.insert("running".into(), true.into());
-            Value::Object(item)
-        }).collect();
+        let mut items: Vec<Value> = live
+            .into_iter()
+            .map(|mut item| {
+                let id = item["id"].as_str().unwrap_or("").to_string();
+                item.insert("icon".into(), own.iter().find(|(k, _)| *k == id).map(|(_, v)| v.clone()).unwrap_or_default().into());
+                item.insert("running".into(), true.into());
+                Value::Object(item)
+            })
+            .collect();
         items.extend(own.iter().filter(|(k, _)| !seen.contains(k)).map(|(k, v)| json!({"id": k, "title": k, "native": "", "icon": v, "running": false})));
         let folder = self.home.join(".config/sway/chernila/icons");
-        let mut library: Vec<String> = std::fs::read_dir(&folder).map(|r| r.flatten().map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|x| ICON_EXT.contains(&format!(".{}", x.to_string_lossy()).as_str())))
-            .map(|p| p.to_string_lossy().into_owned()).collect()).unwrap_or_default();
+        let mut library: Vec<String> = std::fs::read_dir(&folder)
+            .map(|r| {
+                r.flatten()
+                    .map(|e| e.path())
+                    .filter(|p| p.extension().is_some_and(|x| ICON_EXT.contains(&format!(".{}", x.to_string_lossy()).as_str())))
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
         library.sort();
         json!({"items": items, "library": library, "included": self.bar_included(), "file": self.bar_file().to_string_lossy()})
     }
 
+    /// Проверить значок: путь к файлу (png, svg, xpm) или имя из темы.
     fn icon_value(&self, icon: &str) -> Result<String> {
         let icon = icon.trim();
         if icon.is_empty() {
@@ -849,6 +986,7 @@ impl System {
         Ok(icon.to_string())
     }
 
+    /// Задать замену значка приложения в трее.
     fn tray_icon_set(&self, id: &str, icon: &str) -> Result<Value> {
         if !APP_ID.is_match(id).unwrap_or(false) {
             return Err(Problem::new("Неизвестное приложение"));
@@ -863,6 +1001,7 @@ impl System {
         Ok(Value::Null)
     }
 
+    /// Убрать замену значка приложения.
     fn tray_icon_reset(&self, id: &str) -> Result<Value> {
         let mut icons = self.bar_read();
         let before = icons.len();
@@ -875,10 +1014,12 @@ impl System {
 
     // --- трей уведомлений: журнал того, что показал mako (у него самого история короткая и без времени)
 
+    /// Файл журнала уведомлений рядом с конфигом стола.
     fn tray_file(&self) -> PathBuf {
         crate::config::config_file().with_file_name("notifications.json")
     }
 
+    /// Список уведомлений от mako (`makoctl list` или `history`); пустой, если mako не отвечает.
     fn mako(command: &str) -> Vec<Value> {
         match proc::run(Command::new("makoctl").args([command, "-j"]), Duration::from_secs(3)) {
             Ok(Some(out)) => serde_json::from_str::<Value>(&out.stdout).ok().and_then(|v| v.as_array().cloned()).unwrap_or_default(),
@@ -889,6 +1030,7 @@ impl System {
         }
     }
 
+    /// Прочитать журнал уведомлений; нет файла — пустой журнал.
     fn tray_read(&self) -> Value {
         match std::fs::read_to_string(self.tray_file()).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
             Some(v) if v.is_object() => v,
@@ -896,6 +1038,7 @@ impl System {
         }
     }
 
+    /// Записать журнал уведомлений.
     fn tray_write(&self, tray: &Value) -> Result<()> {
         let path = self.tray_file();
         if let Some(parent) = path.parent() {
@@ -905,6 +1048,7 @@ impl System {
         Ok(())
     }
 
+    /// Дописать в свой журнал новые уведомления из mako (хранится TRAY_LIMIT последних) и вернуть журнал, новые сверху. Номер последнего учтённого запоминается; если mako перезапускали и нумерация пошла заново, счёт сбрасывается.
     fn notifications(&self) -> Result<Value> {
         let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut tray = self.tray_read();
@@ -949,29 +1093,39 @@ impl System {
         let at = now();
         let mut state = signals::read_system(&self.home, &self.file("tunnels.json"));
         let temp_hot = state.temp.unwrap_or(0) >= 85;
-        let count = if temp_hot { self.hot.fetch_add(1, Ordering::SeqCst) + 1 } else {
+        let count = if temp_hot {
+            self.hot.fetch_add(1, Ordering::SeqCst) + 1
+        } else {
             self.hot.store(0, Ordering::SeqCst);
             0
         };
         state.hot = count >= 6;
         state.work = work::load(&self.file("work.json"));
         // у дела без часа срок — конец дня
-        let dated: Vec<Value> = board.iter().filter(|t| truthy(&t["due"])).map(|t| {
-            let mut t = t.clone();
-            let due = t["due"].as_str().unwrap_or("").to_string();
-            t["due"] = if due.contains('T') { due } else { format!("{due}T23:59") }.into();
-            t
-        }).collect();
-        signals::signals(&dated, &state, at).into_iter().map(|s| {
-            let mut item = json!({"level": s.level, "key": s.key, "title": s.title, "why": s.why, "kind": s.kind.name()});
-            if let signals::Kind::Task(t) = &s.kind {
-                item["data"] = json!({"space": t["space"], "id": t["id"]});
-            }
-            item
-        }).collect()
+        let dated: Vec<Value> = board
+            .iter()
+            .filter(|t| truthy(&t["due"]))
+            .map(|t| {
+                let mut t = t.clone();
+                let due = t["due"].as_str().unwrap_or("").to_string();
+                t["due"] = if due.contains('T') { due } else { format!("{due}T23:59") }.into();
+                t
+            })
+            .collect();
+        signals::signals(&dated, &state, at)
+            .into_iter()
+            .map(|s| {
+                let mut item = json!({"level": s.level, "key": s.key, "title": s.title, "why": s.why, "kind": s.kind.name()});
+                if let signals::Kind::Task(t) = &s.kind {
+                    item["data"] = json!({"space": t["space"], "id": t["id"]});
+                }
+                item
+            })
+            .collect()
     }
 }
 
+/// Клиент учёта работы по ключу или ошибка «Клиент не найден».
 fn client_of(data: &work::Work, key: &str) -> Result<Value> {
     data.clients.iter().find(|c| c["id"] == key).cloned().ok_or_else(|| Problem::new("Клиент не найден"))
 }
@@ -996,11 +1150,16 @@ pub fn import_notes(store: &Store, folder: &Path) -> usize {
     let Some(space) = store.spaces().ok().and_then(|s| s.first().and_then(|x| x["id"].as_str().map(String::from))) else { return 0 };
     let target = store.root.join("spaces").join(&space).join("notes");
     let mut files = Vec::new();
+    /// Собрать рекурсивно все .md-файлы папки.
     fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
         if let Ok(entries) = std::fs::read_dir(dir) {
             for e in entries.flatten() {
                 let p = e.path();
-                if p.is_dir() { walk(&p, out) } else if p.extension().is_some_and(|x| x == "md") { out.push(p) }
+                if p.is_dir() {
+                    walk(&p, out)
+                } else if p.extension().is_some_and(|x| x == "md") {
+                    out.push(p)
+                }
             }
         }
     }
@@ -1021,7 +1180,10 @@ pub fn import_notes(store: &Store, folder: &Path) -> usize {
                     continue;
                 }
                 let _ = std::fs::create_dir_all(target.join("img"));
-                let safe = format!("old-{}", name.chars().map(|c| if c.is_ascii() && (c.is_alphanumeric() || c == '.' || c == '-') { c } else { '-' }).collect::<String>());
+                let safe = format!(
+                    "old-{}",
+                    name.chars().map(|c| if c.is_ascii() && (c.is_alphanumeric() || c == '.' || c == '-') { c } else { '-' }).collect::<String>()
+                );
                 let _ = std::fs::copy(&image, target.join("img").join(&safe));
                 for link in [format!("../images/{name}"), format!("images/{name}"), name.clone()] {
                     body = body.replace(&format!("]({link})"), &format!("](img/{safe})"));

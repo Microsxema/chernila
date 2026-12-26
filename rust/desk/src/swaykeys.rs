@@ -9,10 +9,13 @@ use serde_json::{json, Value};
 
 /// Откуда брать файлы: читать и раскрывать `dir/*`.
 pub trait Fs {
+    /// Прочитать файл целиком; None, если его нет.
     fn read(&self, path: &str) -> Option<String>;
+    /// Файлы по шаблону пути со звёздочкой в имени (для `include dir/*`).
     fn list(&self, pattern: &str) -> Vec<String>;
 }
 
+/// Чтение настоящих файлов с диска.
 pub struct Disk;
 
 impl Fs for Disk {
@@ -47,12 +50,14 @@ pub struct Row {
     pub cmd: String,
 }
 
+/// Группа сочетаний с заголовком («Запуск», «Навигация», режим…).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Group {
     pub title: String,
     pub rows: Vec<Row>,
 }
 
+/// Одна привязка из конфига: режим, номер, клавиши, команда, группа и пояснение.
 struct Bind {
     mode: String,
     id: String,
@@ -64,6 +69,7 @@ struct Bind {
     note: usize,
 }
 
+/// Состояние разбора конфига: переменные `set`, привязки, текущий режим, пояснения из комментариев и прочитанные файлы.
 #[derive(Default)]
 struct Parser {
     vars: HashMap<String, String>,
@@ -84,6 +90,7 @@ pub fn load(home: &str) -> Vec<Group> {
     parse_seen(&Disk, &format!("{home}/.config/sway/config"), home).0
 }
 
+/// Разобрать конфиг и вернуть группы и список реально прочитанных файлов.
 fn parse_seen(fs: &dyn Fs, main: &str, home: &str) -> (Vec<Group>, Vec<String>) {
     let mut p = Parser { mode: "default".into(), ..Parser::default() };
     p.vars.insert("$HOME".into(), home.into());
@@ -92,19 +99,23 @@ fn parse_seen(fs: &dyn Fs, main: &str, home: &str) -> (Vec<Group>, Vec<String>) 
     (p.finish(), seen)
 }
 
+/// Разобрать конфиг sway (с include и переменными) в группы сочетаний.
 #[cfg(test)]
 pub fn parse(fs: &dyn Fs, main: &str, home: &str) -> Vec<Group> {
     parse_seen(fs, main, home).0
 }
 
+/// Время изменения файла.
 fn modified(path: &str) -> Option<std::time::SystemTime> {
     std::fs::metadata(path).and_then(|m| m.modified()).ok()
 }
 
+/// Время в наносекундах строкой (для сравнения без потери точности в JSON).
 fn nanos(t: Option<std::time::SystemTime>) -> Value {
     t.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(Value::Null, |d| json!(d.as_nanos().to_string()))
 }
 
+/// Сложить разбор и список файлов с временем изменения в JSON для памяти стола.
 fn to_value(groups: &[Group], seen: &[String]) -> Value {
     let groups: Vec<Value> = groups
         .iter()
@@ -113,15 +124,17 @@ fn to_value(groups: &[Group], seen: &[String]) -> Value {
     json!({"groups": groups, "files": seen.iter().map(|f| json!([f, nanos(modified(f))])).collect::<Vec<_>>()})
 }
 
+/// Прочитать разбор обратно из JSON.
 fn from_value(v: &Value) -> Option<Vec<Group>> {
     let text = |v: &Value| v.as_str().map(str::to_string);
     v["groups"]
         .as_array()?
         .iter()
         .map(|g| {
-            let rows = g["rows"].as_array()?.iter().map(|r| {
-                Some(Row { keys: r["keys"].as_array()?.iter().filter_map(text).collect(), what: text(&r["what"])?, cmd: text(&r["cmd"])? })
-            });
+            let rows = g["rows"]
+                .as_array()?
+                .iter()
+                .map(|r| Some(Row { keys: r["keys"].as_array()?.iter().filter_map(text).collect(), what: text(&r["what"])?, cmd: text(&r["cmd"])? }));
             Some(Group { title: text(&g["title"])?, rows: rows.collect::<Option<Vec<_>>>()? })
         })
         .collect()
@@ -154,6 +167,7 @@ pub fn forget() {
 }
 
 impl Parser {
+    /// Подставить переменные sway (`$mod` и другие); длинные имена заменяются первыми.
     fn expand(&self, text: &str) -> String {
         let mut names: Vec<&String> = self.vars.keys().collect();
         names.sort_by_key(|n| std::cmp::Reverse(n.len()));
@@ -164,6 +178,7 @@ impl Parser {
         out
     }
 
+    /// Прочитать файл конфига построчно; include раскрывается глубиной не больше 8.
     fn file(&mut self, fs: &dyn Fs, path: &str) {
         if self.depth > 8 {
             return;
@@ -182,6 +197,7 @@ impl Parser {
         self.depth = outer_depth - 1;
     }
 
+    /// Разобрать одну строку: пояснение Manjaro («## Категория // Описание // клавиши ##»), обычный комментарий (становится описанием следующей привязки), `set`, `include`, начало и конец `mode … {}` или привязка.
     fn line(&mut self, fs: &dyn Fs, path: &str, line: &str) {
         if line.is_empty() {
             self.comment = None;
@@ -229,6 +245,7 @@ impl Parser {
         }
     }
 
+    /// Привязка (`bindsym`, `bindcode`, `unbindsym`) или другая строка; позднейшая привязка тех же клавиш заменяет прежнюю.
     fn bind_or_other(&mut self, path: &str, line: &str) {
         let expanded_head = {
             let mut it = line.splitn(2, char::is_whitespace);
@@ -263,7 +280,13 @@ impl Parser {
             Some((cat, what, shown, n)) => (cat.clone(), what.clone(), shown.clone(), *n),
             None => {
                 let own = path.contains("/.config/sway/");
-                let group = if own { "Свои".to_string() } else if key.starts_with("XF86") { "Кнопки".to_string() } else { String::new() };
+                let group = if own {
+                    "Свои".to_string()
+                } else if key.starts_with("XF86") {
+                    "Кнопки".to_string()
+                } else {
+                    String::new()
+                };
                 (group, self.comment.take().unwrap_or_default(), None, 0)
             }
         };
@@ -271,6 +294,7 @@ impl Parser {
         self.binds.push(Bind { mode: self.mode.clone(), id, keys, cmd, group, what, shown, note });
     }
 
+    /// Собрать привязки в группы: пояснения, режимы, склейка рядов клавиш (H J K L).
     fn finish(self) -> Vec<Group> {
         let mut groups: Vec<Group> = Vec::new();
         let mut done_notes: Vec<usize> = Vec::new();
@@ -338,7 +362,12 @@ impl Parser {
 
 /// H J K L вместо четырёх строк: «Super+H J K L».
 fn collapse(rows: &mut Vec<Row>, prefix: &str, what: &str) {
-    let hit = |r: &Row| r.what.starts_with(prefix) && r.keys.len() == 1 && r.keys[0].len() > 2 && r.keys[0].rsplit_once('+').is_some_and(|(_, k)| k.chars().count() == 1 && "HJKL".contains(k));
+    let hit = |r: &Row| {
+        r.what.starts_with(prefix)
+            && r.keys.len() == 1
+            && r.keys[0].len() > 2
+            && r.keys[0].rsplit_once('+').is_some_and(|(_, k)| k.chars().count() == 1 && "HJKL".contains(k))
+    };
     if rows.iter().filter(|r| hit(r)).count() < 4 {
         return;
     }
@@ -362,10 +391,12 @@ fn annotation(rest: &str) -> Option<(String, String, Option<String>)> {
     Some((parts[0].to_string(), clean(parts[1]), parts.get(2).filter(|s| !s.is_empty()).map(|s| s.to_string())))
 }
 
+/// Имя режима без кавычек, «$» и приставки «mode_».
 fn mode_name(raw: &str) -> String {
     raw.trim_matches('"').trim_start_matches('$').trim_start_matches("mode_").to_string()
 }
 
+/// Заголовок группы; для режима — его название и чем в него входят.
 fn group_title(mode: &str, group: &str, entered_by: Option<&String>) -> String {
     if mode != "default" {
         let name = match mode {
@@ -393,6 +424,7 @@ fn group_title(mode: &str, group: &str, entered_by: Option<&String>) -> String {
     .to_string()
 }
 
+/// Упорядочить группы: свои, запуск, навигация, действия с окнами и дальше.
 fn order(mut groups: Vec<Group>) -> Vec<Group> {
     let rank = |t: &str| match t {
         "Свои сочетания" => 0,
@@ -409,6 +441,7 @@ fn order(mut groups: Vec<Group>) -> Vec<Group> {
     groups
 }
 
+/// Клавиши из пояснения в удобном виде (подставляет `$mod`).
 fn pretty_shown(shown: &str, vars: &HashMap<String, String>) -> String {
     let mut text = shown.to_string();
     for (name, value) in vars {
@@ -425,6 +458,7 @@ pub fn pretty_keys(keys: &str) -> String {
     keys.split('+').map(pretty_key).collect::<Vec<_>>().join("+")
 }
 
+/// Одна клавиша в привычном написании: Mod4 → Super, Return → Enter.
 fn pretty_key(k: &str) -> String {
     match k {
         "Mod4" | "mod4" | "Super_L" => "Super".into(),
@@ -470,6 +504,7 @@ fn known_command(cmd: &str) -> Option<&'static str> {
     }
 }
 
+/// Перевести пояснение Manjaro с английского («Kill focused window» → «закрыть окно»).
 fn translate(what: &str) -> String {
     let t = match what.trim() {
         "Kill focused window" => "закрыть окно",
@@ -560,6 +595,7 @@ fn humanize(cmd: &str, generic: bool) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(", "))
 }
 
+/// Команда sway простыми словами; None, если не распознана (тогда остаётся сама команда).
 fn humanize_one(c: &str, generic: bool) -> Option<String> {
     let c = c.trim();
     // условие окна `[app_id=...]` перед командой
@@ -570,14 +606,16 @@ fn humanize_one(c: &str, generic: bool) -> Option<String> {
         return humanize_one(rest, generic).map(|h| format!("{h} (для окон по условию)"));
     }
     let after = |s: &str| c.strip_prefix(s).map(|r| r.trim().to_string());
-    let dir = |d: &str| match d {
-        "left" => "влево",
-        "right" => "вправо",
-        "up" => "вверх",
-        "down" => "вниз",
-        d => d,
-    }
-    .to_string();
+    let dir = |d: &str| {
+        match d {
+            "left" => "влево",
+            "right" => "вправо",
+            "up" => "вверх",
+            "down" => "вниз",
+            d => d,
+        }
+        .to_string()
+    };
     if let Some(d) = after("focus ") {
         return Some(match d.as_str() {
             "parent" => "фокус на родительский контейнер".to_string(),

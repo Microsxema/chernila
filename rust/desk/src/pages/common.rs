@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::app::{button, clear, column, label, App};
 
+/// Функция, которая рисует страницу по прочитанным данным.
 pub type View = fn(&Rc<App>, &Value) -> Widget;
 
 /// Страница сразу рисует то, что помнит, и дочитывает свежее.
@@ -94,6 +95,7 @@ pub fn run(app: &Rc<App>, method: &str, args: Value, message: Option<&'static st
     });
 }
 
+/// Выполнить действие и показать подсказку; перерисовка не нужна.
 pub fn run_plain(app: &Rc<App>, method: &str, args: Value, message: Option<&'static str>) {
     run(app, method, args, message, |_, _| {});
 }
@@ -113,6 +115,7 @@ pub fn sure(text: &str, question: &str, action: impl Fn() + 'static) -> gtk4::Bu
     b
 }
 
+/// Дата ГГГГ-ММ-ДД в виде «ДД.ММ».
 pub fn short(iso: &str) -> String {
     format!("{}.{}", iso.get(8..10).unwrap_or(""), iso.get(5..7).unwrap_or(""))
 }
@@ -129,6 +132,7 @@ pub fn parse_tags(text: &str) -> Vec<String> {
     out
 }
 
+/// Теги массивом в строку «#один #два».
 pub fn tag_text(tags: &Value) -> String {
     tags.as_array().into_iter().flatten().filter_map(|t| t.as_str().map(|s| format!("#{s}"))).collect::<Vec<_>>().join(" ")
 }

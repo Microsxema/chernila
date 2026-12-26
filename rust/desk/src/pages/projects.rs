@@ -9,18 +9,31 @@ use serde_json::{json, Value};
 use super::common::{input, live, parse_tags, run, run_plain, sure, tag_line, tag_text};
 use crate::app::{button, column, label, row, text_of, App};
 
-const APPS: [(&str, &str); 8] = [("webstorm", "WebStorm"), ("goland", "GoLand"), ("claude", "claude"), ("claude-resume", "claude resume"),
-    ("codex", "codex"), ("codex-resume", "codex resume"), ("terminal", "терминал"), ("files", "файлы")];
+/// Кнопки открытия проекта: ключ приложения и подпись.
+const APPS: [(&str, &str); 8] = [
+    ("webstorm", "WebStorm"),
+    ("goland", "GoLand"),
+    ("claude", "claude"),
+    ("claude-resume", "claude resume"),
+    ("codex", "codex"),
+    ("codex-resume", "codex resume"),
+    ("terminal", "терминал"),
+    ("files", "файлы"),
+];
 
+/// Страница «Проекты».
 pub fn page(app: &Rc<App>) -> Widget {
     live(app, "projects", "projects", 0, view)
 }
 
+/// Содержимое страницы: добавление папки («выбрать папку…»), список проектов (все или только этого пространства), открытие в IDE, терминале или файлах, теги, удаление; отмечает исчезнувшие папки.
 fn view(app: &Rc<App>, data: &Value) -> Widget {
     let data_now = app.data.borrow().clone();
     let spaces = data_now["spaces"].as_array().cloned().unwrap_or_default();
-    let only = app.flag("projects-only") == "1";
-    let items: Vec<Value> = data["items"].as_array().cloned().unwrap_or_default().into_iter().filter(|p| !only || text_of(p, "space") == text_of(&data_now, "space")).collect();
+    // по умолчанию показываются проекты этого пространства; общий список — по кнопке «все проекты»
+    let only = app.flag("projects-all") != "1";
+    let items: Vec<Value> =
+        data["items"].as_array().cloned().unwrap_or_default().into_iter().filter(|p| !only || text_of(p, "space") == text_of(&data_now, "space")).collect();
 
     let page = column(10);
     let block = column(8);
@@ -70,7 +83,7 @@ fn view(app: &Rc<App>, data: &Value) -> Widget {
         b.add_css_class(if only == value { "main" } else { "soft" });
         let a = app.clone();
         b.connect_clicked(move |_| {
-            a.set_flag("projects-only", if value { "1" } else { "" });
+            a.set_flag("projects-all", if value { "" } else { "1" });
             a.redraw_page();
         });
         scope.append(&b);
@@ -179,7 +192,12 @@ fn view(app: &Rc<App>, data: &Value) -> Widget {
     }
     page.append(&grid);
     if items.is_empty() {
-        let l = label("Проектов нет: укажите папку сверху или выберите её.");
+        let others = data["items"].as_array().is_some_and(|a| !a.is_empty());
+        let l = label(if only && others {
+            "В этом пространстве проектов нет. Укажите папку сверху или нажмите «все проекты» и привяжите нужные к этому пространству."
+        } else {
+            "Проектов нет: укажите папку сверху или выберите её."
+        });
         l.add_css_class("muted");
         page.append(&l);
     }

@@ -16,9 +16,12 @@ use serde_json::{json, Value};
 
 use crate::app::{button, clear, column, label, row, text_of, App, TABS};
 
+/// Дни недели для даты в левой панели.
 const WEEKDAYS: [&str; 7] = ["понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье"];
+/// Месяцы в родительном падеже для даты («25 декабря»).
 const MONTHS: [&str; 12] = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 
+/// Заголовок страницы по её ключу; для остальных страниц — None.
 fn titles(page: &str) -> Option<&'static str> {
     Some(match page {
         "wish" => "Вишлист",
@@ -29,6 +32,7 @@ fn titles(page: &str) -> Option<&'static str> {
     })
 }
 
+/// Собрать окно: левая панель (время, пространства, срочное, общие кнопки), строка быстрого ввода и место для страницы; вернуть состояние `App`.
 pub fn new(window: &ApplicationWindow, api: Arc<Api>, system: Arc<System>, layer: bool) -> Rc<App> {
     let side = column(0);
     side.add_css_class("side");
@@ -110,13 +114,25 @@ pub fn new(window: &ApplicationWindow, api: Arc<Api>, system: Arc<System>, layer
     window.set_child(Some(&overlay));
 
     let app = Rc::new(App {
-        api, system,
+        api,
+        system,
         notified: Arc::new(Mutex::new(HashSet::new())),
         data: RefCell::new(Value::Null),
         page: RefCell::new("overview".into()),
         back: RefCell::new("overview".into()),
         window: window.clone(),
-        overlay, title, tabs, spaces, urgent, content, quick_row, quick, push, time, date, common,
+        overlay,
+        title,
+        tabs,
+        spaces,
+        urgent,
+        content,
+        quick_row,
+        quick,
+        push,
+        time,
+        date,
+        common,
         toast_label,
         modal_widget: RefCell::new(None),
         toast_id: Rc::new(Cell::new(0)),
@@ -140,8 +156,17 @@ pub fn new(window: &ApplicationWindow, api: Arc<Api>, system: Arc<System>, layer
     app
 }
 
+/// Подключить кнопки левой панели (вишлист, поиск, система, настройки, уведомления, тихий режим, стример) и «+ пространство».
 fn wire(app: &Rc<App>, new_space: &gtk4::Button) {
-    for (key, text) in [("wish", "★ вишлист"), ("search", "⌕ поиск        Ctrl K"), ("system", "▤ система"), ("settings", "⚙ настройки"), ("tray", "♪ уведомления"), ("quiet", "◌ тихий режим"), ("stream", "◉ режим стримера")] {
+    for (key, text) in [
+        ("wish", "★ вишлист"),
+        ("search", "⌕ поиск        Ctrl K"),
+        ("system", "▤ система"),
+        ("settings", "⚙ настройки"),
+        ("tray", "♪ уведомления"),
+        ("quiet", "◌ тихий режим"),
+        ("stream", "◉ режим стримера"),
+    ] {
         let b = button(text);
         b.set_widget_name(key);
         let a = app.clone();
@@ -184,12 +209,14 @@ fn wire(app: &Rc<App>, new_space: &gtk4::Button) {
     });
 }
 
+/// Обновить часы и дату в левой панели.
 pub fn tick(app: &Rc<App>) {
     let now = Local::now();
     app.time.set_text(&format!("{:02}:{:02}", now.hour(), now.minute()));
     app.date.set_text(&format!("{}, {} {}", WEEKDAYS[now.weekday().num_days_from_monday() as usize], now.day(), MONTHS[now.month0() as usize]));
 }
 
+/// «Тихий режим»: тёмный экран с часами поверх всего, щелчок возвращает стол.
 fn quiet(app: &Rc<App>) {
     let scrim = column(14);
     scrim.add_css_class("quiet");
@@ -217,6 +244,7 @@ fn quiet(app: &Rc<App>) {
     app.overlay.add_overlay(&scrim);
 }
 
+/// Окно создания пространства: название и цвет.
 pub(crate) fn add_space(app: &Rc<App>) {
     let name = gtk4::Entry::builder().placeholder_text("название: клиент, проект, личное").build();
     let a = app.clone();
@@ -292,6 +320,7 @@ fn quick_add(app: &Rc<App>, entry: &gtk4::Entry) {
     }
 }
 
+/// Перерисовать окно: пространства, вкладки, заголовок, срочное и текущая страница.
 pub fn render(app: &Rc<App>) {
     let data = app.data.borrow().clone();
     let page = app.page_name();
@@ -374,6 +403,7 @@ pub fn render(app: &Rc<App>) {
     render_urgent(app);
 }
 
+/// Страница, к которой относится тревога этого вида.
 fn alert_page(kind: &str) -> &'static str {
     match kind {
         "task" => "tasks",
@@ -383,6 +413,7 @@ fn alert_page(kind: &str) -> &'static str {
     }
 }
 
+/// Показать полосу срочного: тревоги, которые не отложены; остальные свёрнуты в «ещё».
 pub fn render_urgent(app: &Rc<App>) {
     clear(&app.urgent);
     let now = chrono::Utc::now().timestamp_millis();
@@ -405,6 +436,7 @@ pub fn render_urgent(app: &Rc<App>) {
     }
 }
 
+/// Окно тревоги: отложить на час, отметить задачу выполненной или открыть связанную страницу.
 fn open_alert(app: &Rc<App>, a: &Value) {
     let (app2, a) = (app.clone(), a.clone());
     app.modal(move |b| {
@@ -457,7 +489,13 @@ pub fn due_text(due: &str) -> (String, bool) {
     let now = Local::now();
     let today = now.format("%Y-%m-%d").to_string();
     let tomorrow = (now + chrono::Duration::days(1)).format("%Y-%m-%d").to_string();
-    let mut text = if day == today { "сегодня".into() } else if day == tomorrow { "завтра".into() } else { format!("{}.{}", day.get(8..10).unwrap_or(""), day.get(5..7).unwrap_or("")) };
+    let mut text = if day == today {
+        "сегодня".into()
+    } else if day == tomorrow {
+        "завтра".into()
+    } else {
+        format!("{}.{}", day.get(8..10).unwrap_or(""), day.get(5..7).unwrap_or(""))
+    };
     if !time.is_empty() {
         text.push(' ');
         text.push_str(time);

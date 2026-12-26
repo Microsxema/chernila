@@ -10,14 +10,19 @@ use std::process::Command;
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
+/// Допустимый адрес сервера: user@host, host:порт, IPv6 в скобках; не начинается с «-» (чтобы адрес не стал параметром ssh).
 pub static SERVER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\A(?!-)[\w.@:\[\]-]+\z").unwrap());
+/// Адрес оканчивается портом «:число».
 static PORT_END: LazyLock<Regex> = LazyLock::new(|| Regex::new(r":\d+\z").unwrap());
+/// Строка «Host …» в ~/.ssh/config.
 static HOST_LINE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?im)^\s*host[\s=]+(.+)$").unwrap());
 
+/// Похоже ли на допустимый адрес сервера.
 pub fn is_server(text: &str) -> bool {
     SERVER.is_match(text).unwrap_or(false)
 }
 
+/// Сохранённый сервер: название, заметка, адрес, теги и признак «скрыт».
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Server {
     pub name: String,
@@ -28,8 +33,13 @@ pub struct Server {
     pub hidden: bool,
 }
 
+/// Адрес в виде, который понимает ssh: с портом получается ssh://адрес.
 pub fn destination(server: &str) -> String {
-    if PORT_END.is_match(server).unwrap_or(false) { format!("ssh://{server}") } else { server.to_string() }
+    if PORT_END.is_match(server).unwrap_or(false) {
+        format!("ssh://{server}")
+    } else {
+        server.to_string()
+    }
 }
 
 /// «user@host», «user@host:2222» или «ssh -p 2222 user@host» -> адрес; пусто, если не разобрать.
@@ -52,7 +62,11 @@ pub fn address(text: &str) -> String {
     if !port.is_empty() {
         server = if port.chars().all(|c| c.is_ascii_digit()) { format!("{server}:{port}") } else { String::new() };
     }
-    if is_server(&server) { server } else { String::new() }
+    if is_server(&server) {
+        server
+    } else {
+        String::new()
+    }
 }
 
 /// Имена Host из ~/.ssh/config, кроме шаблонов.
@@ -69,17 +83,24 @@ pub fn from_config(home: &Path) -> Vec<String> {
     found
 }
 
+/// Прочитать servers.json; записи с недопустимым адресом отбрасываются.
 pub fn load(path: &Path) -> Vec<Server> {
     load_items(path, |s| {
         let server = field(s, "server")?;
         if !is_server(&server) {
             return Some(None);
         }
-        Some(Some(Server { name: field(s, "name")?, note: field(s, "note")?, server, tags: string_list(s, "tags")?,
-                           hidden: s.get("hidden").is_some_and(truthy) }))
+        Some(Some(Server {
+            name: field(s, "name")?,
+            note: field(s, "note")?,
+            server,
+            tags: string_list(s, "tags")?,
+            hidden: s.get("hidden").is_some_and(truthy),
+        }))
     })
 }
 
+/// Записать servers.json.
 pub fn save(path: &Path, items: &[Server]) -> crate::Result<()> {
     save_json(path, items, true)
 }
@@ -87,7 +108,14 @@ pub fn save(path: &Path, items: &[Server]) -> crate::Result<()> {
 /// Терминал с ssh; не закрывается сам, чтобы было видно ошибку.
 pub fn connect(server: &str) {
     if proc::which("terminator").is_some() {
-        let _ = proc::detached(Command::new("terminator").args(["-x", "sh", "-c", "ssh -- \"$1\"; printf \"\\nEnter — закрыть \"; read _", "sh", &destination(server)]));
+        let _ = proc::detached(Command::new("terminator").args([
+            "-x",
+            "sh",
+            "-c",
+            "ssh -- \"$1\"; printf \"\\nEnter — закрыть \"; read _",
+            "sh",
+            &destination(server),
+        ]));
     }
 }
 
@@ -117,6 +145,7 @@ pub fn check(server: &str) -> (String, String) {
     }
 }
 
+/// Путь servers.json в папке данных.
 pub fn store_path(dir: &Path) -> PathBuf {
     dir.join("servers.json")
 }

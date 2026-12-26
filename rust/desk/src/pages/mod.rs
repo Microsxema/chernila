@@ -13,21 +13,24 @@ mod notes;
 pub(crate) mod overview;
 mod projects;
 mod search;
-mod settings;
 mod servers;
+mod settings;
 pub(crate) mod system;
-mod work;
 mod tasks;
 pub(crate) mod wish;
+mod work;
 
+/// Вставить картинку из буфера в вишлист.
 pub fn paste_wish(app: &Rc<App>) {
     wish::paste(app);
 }
 
+/// Добавить запись в вишлист (при необходимости с картинкой).
 pub fn add_wish(app: &Rc<App>, image: Option<String>) {
     wish::add_wish(app, image);
 }
 
+/// Вставить картинку в открытую заметку.
 pub fn insert_image_data(app: &Rc<App>, image: String) {
     notes::insert_data_open(app, image);
 }
@@ -37,8 +40,7 @@ pub fn insert_image(app: &Rc<App>) {
     notes::insert_image(app, None);
 }
 
-
-
+/// Построить страницу по её имени.
 pub fn build(app: &Rc<App>) -> Widget {
     match app.page_name().as_str() {
         "overview" => overview::page(app),

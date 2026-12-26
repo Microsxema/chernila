@@ -19,6 +19,7 @@ use gtk4::prelude::*;
 use gtk4::{gdk, glib, Application, ApplicationWindow};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
+/// Создать главное окно стола: слой layer-shell под окнами на весь экран (в режиме `--window` обычное окно), стили, `App`, горячие сигналы и вспомогательные части.
 fn build(app: &Application, window_mode: bool) {
     let win = ApplicationWindow::new(app);
     win.add_css_class("desk");
@@ -130,19 +131,22 @@ fn build(app: &Application, window_mode: bool) {
 /// Сигналы приходят отдельному потоку (маска выставлена в main до запуска потоков GTK) и передаются в главный цикл.
 fn watch_signals(desk: std::rc::Rc<app::App>) {
     let (tx, rx) = async_channel::unbounded::<i32>();
-    std::thread::Builder::new().name("сигналы".into()).spawn(move || unsafe {
-        let mut set: libc::sigset_t = std::mem::zeroed();
-        libc::sigemptyset(&mut set);
-        for s in [libc::SIGUSR2, libc::SIGHUP, libc::SIGWINCH] {
-            libc::sigaddset(&mut set, s);
-        }
-        loop {
-            let mut got = 0;
-            if libc::sigwait(&set, &mut got) == 0 && tx.send_blocking(got).is_err() {
-                break;
+    std::thread::Builder::new()
+        .name("сигналы".into())
+        .spawn(move || unsafe {
+            let mut set: libc::sigset_t = std::mem::zeroed();
+            libc::sigemptyset(&mut set);
+            for s in [libc::SIGUSR2, libc::SIGHUP, libc::SIGWINCH] {
+                libc::sigaddset(&mut set, s);
             }
-        }
-    }).ok();
+            loop {
+                let mut got = 0;
+                if libc::sigwait(&set, &mut got) == 0 && tx.send_blocking(got).is_err() {
+                    break;
+                }
+            }
+        })
+        .ok();
     glib::spawn_future_local(async move {
         while let Ok(signal) = rx.recv().await {
             match signal {
@@ -162,16 +166,22 @@ fn watch_signals(desk: std::rc::Rc<app::App>) {
 /// Поднятый стол не должен застревать: другой рабочий стол или новое окно его опускают.
 fn watch_sway(desk: std::rc::Rc<app::App>) {
     let (tx, rx) = async_channel::unbounded::<String>();
-    std::thread::Builder::new().name("sway".into()).spawn(move || {
-        use std::io::BufRead;
-        use std::process::{Command, Stdio};
-        let Ok(mut child) = Command::new("swaymsg").args(["-r", "-m", "-t", "subscribe", r#"["workspace","window"]"#]).stdout(Stdio::piped()).spawn() else { return };
-        for line in std::io::BufReader::new(child.stdout.take().unwrap()).lines().map_while(Result::ok) {
-            if tx.send_blocking(line).is_err() {
-                break;
+    std::thread::Builder::new()
+        .name("sway".into())
+        .spawn(move || {
+            use std::io::BufRead;
+            use std::process::{Command, Stdio};
+            let Ok(mut child) = Command::new("swaymsg").args(["-r", "-m", "-t", "subscribe", r#"["workspace","window"]"#]).stdout(Stdio::piped()).spawn()
+            else {
+                return;
+            };
+            for line in std::io::BufReader::new(child.stdout.take().unwrap()).lines().map_while(Result::ok) {
+                if tx.send_blocking(line).is_err() {
+                    break;
+                }
             }
-        }
-    }).ok();
+        })
+        .ok();
     glib::spawn_future_local(async move {
         while let Ok(line) = rx.recv().await {
             let Ok(event) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
@@ -190,6 +200,7 @@ fn watch_sway(desk: std::rc::Rc<app::App>) {
 }
 
 impl app::App {
+    /// Поднять стол над окнами или опустить под них; клавиатура при подъёме целиком у стола.
     pub fn toggle(&self) {
         if !self.layer {
             return;
@@ -203,6 +214,7 @@ impl app::App {
         log::info!("стол {}", if raised { "поднят" } else { "опущен" });
     }
 
+    /// Опустить стол, если он поднят.
     pub fn lower(&self) {
         if self.raised.get() {
             self.toggle();
@@ -210,6 +222,7 @@ impl app::App {
     }
 }
 
+/// Вход: блокирует сигналы, кроме одного потока; `--shot` делает снимок области; `--window` — обычное окно; второй экземпляр завершается, пока работает первый (замок на файле в $XDG_RUNTIME_DIR).
 fn main() -> glib::ExitCode {
     // сигналы стола ловит один поток; у остальных они заблокированы
     unsafe {
@@ -231,7 +244,8 @@ fn main() -> glib::ExitCode {
     let _lock = if window_mode {
         None
     } else {
-        let path = std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").filter(|p| !p.is_empty()).unwrap_or_else(|| "/tmp".into())).join("chernila-app.lock");
+        let path =
+            std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").filter(|p| !p.is_empty()).unwrap_or_else(|| "/tmp".into())).join("chernila-app.lock");
         match std::fs::OpenOptions::new().create(true).append(true).read(true).open(path) {
             Ok(f) if f.try_lock().is_ok() => {
                 use std::io::Write;

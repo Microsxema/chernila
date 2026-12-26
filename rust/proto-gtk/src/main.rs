@@ -6,13 +6,17 @@ use gtk4::{gdk, glib, Align, Application, ApplicationWindow, Box as HBox, Button
            Fixed, GestureDrag, Label, Orientation, ScrolledWindow, TextView, WrapMode};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
+/// Зазор между карточками.
 const GAP: f64 = 14.0;
 
+/// Прямоугольник (x, y, ширина, высота).
 type Rect = (f64, f64, f64, f64);
+/// Ближе ли два прямоугольника друг к другу, чем GAP.
 fn near(a: Rect, b: Rect) -> bool {
     a.0 < b.0 + b.2 + GAP && b.0 < a.0 + a.2 + GAP && a.1 < b.1 + b.3 + GAP && b.1 < a.1 + a.3 + GAP
 }
 
+/// Карточка-образец с текстом и размером.
 fn card(text: &str, w: i32, h: i32) -> Label {
     let l = Label::new(Some(text));
     l.set_size_request(w, h);
@@ -20,6 +24,7 @@ fn card(text: &str, w: i32, h: i32) -> Label {
     l
 }
 
+/// Окно-образец: слой layer-shell, поле ввода, редактор, прокрутка и холст с карточками.
 fn build(app: &Application) {
     let win = ApplicationWindow::new(app);
     win.init_layer_shell();
@@ -99,6 +104,7 @@ fn build(app: &Application) {
     win.present();
 }
 
+/// Запуск образца.
 fn main() -> glib::ExitCode {
     let app = Application::builder().application_id("local.proto.gtk").build();
     app.connect_activate(build);

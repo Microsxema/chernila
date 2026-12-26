@@ -5,6 +5,7 @@ use chernila_core::store::{to_text, Store};
 use serde_json::Value;
 use std::path::Path;
 
+/// Собрать все файлы папки, кроме .git.
 fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
@@ -20,6 +21,7 @@ fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
     }
 }
 
+/// Служебная утилита для разработчика: печатает состояние или проверяет, что чтение и запись файлов не меняют ни байта.
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let (mode, root) = (args.get(1).map(String::as_str).unwrap_or(""), args.get(2).cloned().unwrap_or_default());

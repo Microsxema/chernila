@@ -2,12 +2,14 @@
 
 use super::*;
 
+/// Карточка на холсте: номер, окно и текущее положение.
 pub(super) struct Cd {
     pub(super) id: String,
     pub(super) w: Overlay,
     pub(super) b: Cell<B>,
 }
 
+/// Зона на холсте: номер, окно, положение и свёрнута ли.
 pub(super) struct Zn {
     pub(super) id: String,
     pub(super) w: Overlay,
@@ -17,6 +19,7 @@ pub(super) struct Zn {
     pub(super) count: gtk4::Label,
 }
 
+/// Холст: ссылка на приложение, поле `Fixed`, списки карточек и зон; общее состояние перетаскивания и размера.
 pub(super) struct Cv {
     pub(super) app: Rc<App>,
     pub(super) fixed: glib::WeakRef<Fixed>,
@@ -31,24 +34,33 @@ impl Cv {
     /// Всё, во что карточка упирается при переносе: соседние карточки и шапки развёрнутых зон.
     /// В зону карточка входит только через её тело: за шапку (название, ручка, счётчик) она не цепляется.
     pub(super) fn others(&self, id: &str) -> Vec<B> {
-        let heads = self.zones.borrow().iter().filter(|z| !z.folded).map(|z| {
-            let b = z.b.get();
-            [b[0], b[1], b[2], ZONE_HEAD - GAP]
-        }).collect::<Vec<_>>();
+        let heads = self
+            .zones
+            .borrow()
+            .iter()
+            .filter(|z| !z.folded)
+            .map(|z| {
+                let b = z.b.get();
+                [b[0], b[1], b[2], ZONE_HEAD - GAP]
+            })
+            .collect::<Vec<_>>();
         self.cards.borrow().iter().filter(|c| c.id != id).map(|c| c.b.get()).chain(heads).collect()
     }
 
+    /// Карточки, центр которых лежит внутри рамки.
     pub(super) fn inside(&self, z: &B) -> Vec<Rc<Cd>> {
         let zd = ZoneD { id: String::new(), b: *z, folded: false, members: vec![], title: String::new(), tags: Value::Null };
         self.cards.borrow().iter().filter(|c| in_zone_box(&zd, &c.b.get())).cloned().collect()
     }
 
+    /// Обновить числа карточек в заголовках зон.
     pub(super) fn recount(&self) {
         for z in self.zones.borrow().iter().filter(|z| !z.folded) {
             z.count.set_text(&self.inside(&z.b.get()).len().to_string());
         }
     }
 
+    /// Подогнать размер холста под самую дальнюю карточку или зону, чтобы прокрутка доставала до всех.
     pub(super) fn extent(&self) {
         let Some(f) = self.fixed.upgrade() else { return };
         let boxes = self.cards.borrow().iter().map(|c| c.b.get()).chain(self.zones.borrow().iter().map(|z| z.b.get())).collect::<Vec<_>>();
@@ -59,6 +71,7 @@ impl Cv {
         f.set_size_request(if right > self.width - 8 { right + 24 } else { -1 }, if bottom > self.height - 8 { bottom + 24 } else { -1 });
     }
 
+    /// Подсветить зону, над которой сейчас находится перетаскиваемая карточка.
     pub(super) fn mark_zone(&self, card: Option<B>) {
         for z in self.zones.borrow().iter().filter(|z| !z.folded) {
             let on = card.is_some_and(|b| {
@@ -74,6 +87,7 @@ impl Cv {
     }
 }
 
+/// Ручка изменения размера в правом нижнем углу карточки.
 pub(super) fn grip() -> gtk4::Label {
     let g = gtk4::Label::new(Some("◢"));
     g.add_css_class("grip");
@@ -82,6 +96,7 @@ pub(super) fn grip() -> gtk4::Label {
     g
 }
 
+/// Маленькая кнопка в заголовке карточки с подсказкой.
 pub(super) fn head_button(text: &str, tip: &str) -> gtk4::Button {
     let b = button(text);
     b.add_css_class("cardbtn");
@@ -93,10 +108,20 @@ pub(super) fn head_button(text: &str, tip: &str) -> gtk4::Button {
 /// сам едет за курсором, и в его собственных координатах смещение дрожало бы.
 /// Прокрутка холста по вертикали: нужна, чтобы карточку нельзя было утащить ниже видимой области.
 pub(super) fn view_top(fixed: &Fixed) -> i32 {
-    fixed.parent().and_then(|p| p.downcast::<gtk4::Viewport>().ok()).map_or(0, |v| gtk4::prelude::ScrollableExt::vadjustment(&v).unwrap_or_default().value() as i32)
+    fixed
+        .parent()
+        .and_then(|p| p.downcast::<gtk4::Viewport>().ok())
+        .map_or(0, |v| gtk4::prelude::ScrollableExt::vadjustment(&v).unwrap_or_default().value() as i32)
 }
 
-pub(super) fn dragger(widget: &impl IsA<Widget>, stable: &impl IsA<Widget>, begin: impl Fn() + 'static, update: impl Fn(f64, f64) + 'static, end: impl Fn(bool) + 'static) {
+/// Подключить перетаскивание левой кнопкой: `begin` при нажатии, `update(dx, dy)` после сдвига больше 5 пикселей (смещение считается в координатах `stable`, чтобы не дрожать, когда сам виджет двигается), `end(было_ли_движение)` при отпускании.
+pub(super) fn dragger(
+    widget: &impl IsA<Widget>,
+    stable: &impl IsA<Widget>,
+    begin: impl Fn() + 'static,
+    update: impl Fn(f64, f64) + 'static,
+    end: impl Fn(bool) + 'static,
+) {
     let g = GestureDrag::new();
     g.set_button(1);
     let moved = Rc::new(Cell::new(false));
@@ -125,6 +150,7 @@ pub(super) fn dragger(widget: &impl IsA<Widget>, stable: &impl IsA<Widget>, begi
     widget.add_controller(g);
 }
 
+/// Окно подтверждения с вопросом и действием по «да».
 pub(super) fn confirm(app: &Rc<App>, question: &str, action: impl Fn() + 'static) {
     let (a, q) = (app.clone(), question.to_string());
     app.modal(move |b| {
@@ -147,6 +173,7 @@ pub(super) fn confirm(app: &Rc<App>, question: &str, action: impl Fn() + 'static
     });
 }
 
+/// Выполнить действие один раз, когда у окна прокрутки появился размер (до этого холст расставлять нельзя).
 pub(super) fn when_sized(w: &ScrolledWindow, f: impl FnOnce(i32, i32) + 'static) {
     let f = RefCell::new(Some(f));
     w.add_tick_callback(move |w, _| {
@@ -161,9 +188,11 @@ pub(super) fn when_sized(w: &ScrolledWindow, f: impl FnOnce(i32, i32) + 'static)
 }
 
 thread_local! {
+    /// Размер холста с прошлого показа: по нему страница строится сразу, без пустого кадра в ожидании размера.
     static LAST_SIZE: Cell<(i32, i32)> = const { Cell::new((0, 0)) };
 }
 
+/// Страница «Обзор»: строка инструментов и холст с карточками и зонами.
 pub fn page(app: &Rc<App>) -> Widget {
     let root = column(8);
     let tools = row(6);
@@ -189,6 +218,7 @@ pub fn page(app: &Rc<App>) -> Widget {
     root.upcast()
 }
 
+/// Наполнить холст: собрать расстановку, привести её в порядок (`settle`), создать окна карточек и зон.
 pub(super) fn populate(app: &Rc<App>, scroll: &ScrolledWindow, tools: &GBox, width: i32, height: i32) {
     let data = app.data.borrow().clone();
     let lay = build_lay(&data, width, height, app);
@@ -211,7 +241,10 @@ pub(super) fn populate(app: &Rc<App>, scroll: &ScrolledWindow, tools: &GBox, wid
     let mut hidden: Vec<&Spec> = Vec::new();
     for spec in &lay.specs {
         if lay.saved.get(&spec.id) == Some(&None) {
-            hidden.push(spec);
+            // «задачи» и «вишлист» — основные карточки: их возвращают через «закрепить», а не через «скрытые»
+            if !BUILTIN.contains(&spec.id.as_str()) {
+                hidden.push(spec);
+            }
             continue;
         }
         if folded.contains(&spec.id) {
@@ -233,43 +266,55 @@ pub(super) fn populate(app: &Rc<App>, scroll: &ScrolledWindow, tools: &GBox, wid
     let a = app.clone();
     tool("+ заметка", Box::new(move || notes::new_note(&a)));
     let a = app.clone();
-    tool("+ стикер", Box::new(move || {
-        a.act("add_sticker", a.in_space(json!({})));
-    }));
+    tool(
+        "+ стикер",
+        Box::new(move || {
+            a.act("add_sticker", a.in_space(json!({})));
+        }),
+    );
     let a = app.clone();
     tool("+ карточка", Box::new(move || pin_picker(&a)));
     let (a, c) = (app.clone(), Rc::downgrade(&cv));
-    tool("+ зона", Box::new(move || {
-        let Some(cv) = c.upgrade() else { return };
-        let bottom = cv.cards.borrow().iter().map(|c| c.b.get()).chain(cv.zones.borrow().iter().map(|z| z.b.get())).map(|b| b[1] + b[3]).max().unwrap_or(0);
-        a.act("add_zone", a.in_space(json!({"title": "зона", "box": [20, bottom + 20, 520, 320]})));
-    }));
+    tool(
+        "+ зона",
+        Box::new(move || {
+            let Some(cv) = c.upgrade() else { return };
+            let bottom = cv.cards.borrow().iter().map(|c| c.b.get()).chain(cv.zones.borrow().iter().map(|z| z.b.get())).map(|b| b[1] + b[3]).max().unwrap_or(0);
+            a.act("add_zone", a.in_space(json!({"title": "зона", "box": [20, bottom + 20, 520, 320]})));
+        }),
+    );
     let c = Rc::downgrade(&cv);
-    tool("⊞ выровнять", Box::new(move || {
-        if let Some(cv) = c.upgrade() {
-            arrange(&cv);
-        }
-    }));
+    tool(
+        "⊞ выровнять",
+        Box::new(move || {
+            if let Some(cv) = c.upgrade() {
+                arrange(&cv);
+            }
+        }),
+    );
     if !hidden.is_empty() {
         let items: Vec<(String, String, B)> = hidden.iter().map(|c| (c.id.clone(), c.title.clone(), c.b)).collect();
         let a = app.clone();
-        tool(&format!("скрытые · {}", items.len()), Box::new(move || {
-            let (a, items) = (a.clone(), items.clone());
-            let a2 = a.clone();
-            a.modal(move |b| {
-                b.append(&label("убранные с холста"));
-                for (id, title, bx) in items {
-                    let t = button(if title.is_empty() { "стикер" } else { title.as_str() });
-                    t.add_css_class("soft");
-                    let a3 = a2.clone();
-                    t.connect_clicked(move |_| {
-                        a3.close_modal();
-                        a3.act("place", a3.in_space(json!({"card": id, "box": bx})));
-                    });
-                    b.append(&t);
-                }
-            });
-        }));
+        tool(
+            &format!("скрытые · {}", items.len()),
+            Box::new(move || {
+                let (a, items) = (a.clone(), items.clone());
+                let a2 = a.clone();
+                a.modal(move |b| {
+                    b.append(&label("убранные с холста"));
+                    for (id, title, bx) in items {
+                        let t = button(if title.is_empty() { "стикер" } else { title.as_str() });
+                        t.add_css_class("soft");
+                        let a3 = a2.clone();
+                        t.connect_clicked(move |_| {
+                            a3.close_modal();
+                            a3.act("place", a3.in_space(json!({"card": id, "box": bx})));
+                        });
+                        b.append(&t);
+                    }
+                });
+            }),
+        );
     }
     pins::refresh(app);
     pins::keep_fresh(app, &fixed);
@@ -291,6 +336,7 @@ pub(super) fn arrange(cv: &Rc<Cv>) {
     let app = &cv.app;
     let data = app.data.borrow().clone();
     let (width, height) = (cv.width.max(720), cv.height);
+    /// Зона вместе с её карточками при выравнивании: размер и состав.
     struct Group {
         id: String,
         w: i32,

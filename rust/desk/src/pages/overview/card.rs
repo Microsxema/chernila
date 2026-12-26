@@ -2,6 +2,7 @@
 
 use super::*;
 
+/// Содержимое стикера: картинка (если есть) и текст.
 pub(super) fn sticker_body(app: &Rc<App>, s: &Value) -> Widget {
     let out = column(6);
     let image = text_of(s, "image");
@@ -59,6 +60,7 @@ pub(super) fn sticker_body(app: &Rc<App>, s: &Value) -> Widget {
     out.upcast()
 }
 
+/// Содержимое карточки вишлиста: до восьми записей в состоянии «хочу».
 pub(super) fn wish_body(app: &Rc<App>) -> Widget {
     let data = app.data.borrow().clone();
     let wanted: Vec<&Value> = data["wishes"].as_array().into_iter().flatten().filter(|w| text_of(w, "state") == "want").collect();
@@ -87,6 +89,7 @@ pub(super) fn wish_body(app: &Rc<App>) -> Widget {
     out.upcast()
 }
 
+/// Содержимое карточки по её виду; второе значение — нужна ли карточке своя прокрутка.
 pub(super) fn card_body(app: &Rc<App>, spec: &Spec) -> (Widget, bool) {
     match &spec.kind {
         Kind::Tasks => (tasks::board(app), true),
@@ -179,7 +182,7 @@ fn card_head(app: &Rc<App>, spec: &Spec) -> GBox {
     let hide = if removable {
         head_button("−", "скрыть с холста (вернуть: «скрытые»)")
     } else {
-        head_button("×", "убрать с обзора этого пространства: данные не удаляются, вернуть можно кнопкой «скрытые»")
+        head_button("×", "убрать с обзора этого пространства: данные не удаляются, вернуть можно через «+ карточка»")
     };
     let (a, id) = (app.clone(), spec.id.clone());
     hide.connect_clicked(move |_| {
@@ -195,6 +198,7 @@ fn card_head(app: &Rc<App>, spec: &Spec) -> GBox {
     head
 }
 
+/// Создать окно карточки: заголовок, кнопки, содержимое, перетаскивание и изменение размера — и поставить на холст.
 pub(super) fn add_card(cv: &Rc<Cv>, fixed: &Fixed, spec: &Spec) {
     let app = &cv.app;
     let ov = Overlay::new();
@@ -205,7 +209,8 @@ pub(super) fn add_card(cv: &Rc<Cv>, fixed: &Fixed, spec: &Spec) {
     let head = card_head(app, spec);
     inner.append(&head);
     let (body, sideways) = card_body(app, spec);
-    let scroll = ScrolledWindow::builder().child(&body).vexpand(true).hscrollbar_policy(if sideways { PolicyType::Automatic } else { PolicyType::Never }).build();
+    let scroll =
+        ScrolledWindow::builder().child(&body).vexpand(true).hscrollbar_policy(if sideways { PolicyType::Automatic } else { PolicyType::Never }).build();
     scroll.add_css_class("card-body");
     inner.append(&scroll);
     ov.set_child(Some(&inner));
@@ -233,46 +238,52 @@ fn wire_move(ctx: &Ctx, head: &GBox) {
     let (begin, update, end) = (ctx.clone(), ctx.clone(), ctx.clone());
     let (s1, g1, t1) = (start.clone(), goal.clone(), tick.clone());
     let (s2, g2) = (start, goal.clone());
-    dragger(head, &ctx.fixed, move || {
-        let b = begin.cd.b.get();
-        s1.set([b[0], b[1]]);
-        g1.set([b[0], b[1]]);
-        if begin.cv.upgrade().is_some() {
-            begin.cd.w.insert_before(&begin.fixed, None::<&Widget>);
-        }
-        if let Some(old) = t1.borrow_mut().take() {
-            old.remove();
-        }
-        let (c, f, g, w) = (begin.cd.clone(), begin.fixed.clone(), g1.clone(), begin.cv.clone());
-        *t1.borrow_mut() = Some(begin.cd.w.add_tick_callback(move |_, _| {
-            ease_toward(&c, &f, g.get(), &w);
-            glib::ControlFlow::Continue
-        }));
-    }, move |dx, dy| {
-        let Some(cv) = update.cv.upgrade() else { return };
-        let b = update.cd.b.get();
-        let others = cv.others(&update.cd.id);
-        let ok = |p: [i32; 2]| !others.iter().any(|o| near(&[p[0], p[1], b[2], b[3]], o));
-        let s = s2.get();
-        let right = (cv.width - 16 - b[2]).max(0);
-        let low = (view_top(&update.fixed) + cv.height - 16 - b[3]).max(s[1]).max(0);
-        g2.set(slide(&ok, [b[0], b[1]], [(s[0] + dx as i32).clamp(0, right), (s[1] + dy as i32).clamp(0, low)]));
-    }, move |moved| {
-        if let Some(t) = tick.borrow_mut().take() {
-            t.remove();
-        }
-        let Some(cv) = end.cv.upgrade() else { return };
-        // в конце карточка встаёт ровно в цель
-        let (b, to) = (end.cd.b.get(), goal.get());
-        if moved && [b[0], b[1]] != to {
-            end.cd.b.set([to[0], to[1], b[2], b[3]]);
-            end.fixed.move_(&end.cd.w, to[0] as f64, to[1] as f64);
-        }
-        cv.mark_zone(None);
-        if moved {
-            finish(&cv, &end);
-        }
-    });
+    dragger(
+        head,
+        &ctx.fixed,
+        move || {
+            let b = begin.cd.b.get();
+            s1.set([b[0], b[1]]);
+            g1.set([b[0], b[1]]);
+            if begin.cv.upgrade().is_some() {
+                begin.cd.w.insert_before(&begin.fixed, None::<&Widget>);
+            }
+            if let Some(old) = t1.borrow_mut().take() {
+                old.remove();
+            }
+            let (c, f, g, w) = (begin.cd.clone(), begin.fixed.clone(), g1.clone(), begin.cv.clone());
+            *t1.borrow_mut() = Some(begin.cd.w.add_tick_callback(move |_, _| {
+                ease_toward(&c, &f, g.get(), &w);
+                glib::ControlFlow::Continue
+            }));
+        },
+        move |dx, dy| {
+            let Some(cv) = update.cv.upgrade() else { return };
+            let b = update.cd.b.get();
+            let others = cv.others(&update.cd.id);
+            let ok = |p: [i32; 2]| !others.iter().any(|o| near(&[p[0], p[1], b[2], b[3]], o));
+            let s = s2.get();
+            let right = (cv.width - 16 - b[2]).max(0);
+            let low = (view_top(&update.fixed) + cv.height - 16 - b[3]).max(s[1]).max(0);
+            g2.set(slide(&ok, [b[0], b[1]], [(s[0] + dx as i32).clamp(0, right), (s[1] + dy as i32).clamp(0, low)]));
+        },
+        move |moved| {
+            if let Some(t) = tick.borrow_mut().take() {
+                t.remove();
+            }
+            let Some(cv) = end.cv.upgrade() else { return };
+            // в конце карточка встаёт ровно в цель
+            let (b, to) = (end.cd.b.get(), goal.get());
+            if moved && [b[0], b[1]] != to {
+                end.cd.b.set([to[0], to[1], b[2], b[3]]);
+                end.fixed.move_(&end.cd.w, to[0] as f64, to[1] as f64);
+            }
+            cv.mark_zone(None);
+            if moved {
+                finish(&cv, &end);
+            }
+        },
+    );
 }
 
 /// Шаг к цели: за кадр проходится около половины оставшегося пути, у цели — сразу в неё.
@@ -294,26 +305,32 @@ fn wire_resize(ctx: &Ctx, grip: &gtk4::Label) {
     let size0 = Rc::new(Cell::new([0, 0]));
     let (begin, update, end) = (ctx.clone(), ctx.clone(), ctx.clone());
     let (s1, s2) = (size0.clone(), size0);
-    dragger(grip, &ctx.fixed, move || {
-        if begin.cv.upgrade().is_some() {
-            s1.set([begin.cd.b.get()[2], begin.cd.b.get()[3]]);
-        }
-    }, move |dx, dy| {
-        let Some(cv) = update.cv.upgrade() else { return };
-        let b = update.cd.b.get();
-        let others = cv.others(&update.cd.id);
-        let ok = |p: [i32; 2]| !others.iter().any(|o| near(&[b[0], b[1], p[0], p[1]], o));
-        let s = s2.get();
-        let room = (cv.width - 16 - b[0]).max(180);
-        let p = slide(&ok, [b[2], b[3]], [(s[0] + dx as i32).clamp(180, room), (s[1] + dy as i32).max(100)]);
-        update.cd.b.set([b[0], b[1], p[0], p[1]]);
-        update.cd.w.set_size_request(p[0], p[1]);
-    }, move |moved| {
-        let Some(cv) = end.cv.upgrade() else { return };
-        if moved {
-            finish(&cv, &end);
-        }
-    });
+    dragger(
+        grip,
+        &ctx.fixed,
+        move || {
+            if begin.cv.upgrade().is_some() {
+                s1.set([begin.cd.b.get()[2], begin.cd.b.get()[3]]);
+            }
+        },
+        move |dx, dy| {
+            let Some(cv) = update.cv.upgrade() else { return };
+            let b = update.cd.b.get();
+            let others = cv.others(&update.cd.id);
+            let ok = |p: [i32; 2]| !others.iter().any(|o| near(&[b[0], b[1], p[0], p[1]], o));
+            let s = s2.get();
+            let room = (cv.width - 16 - b[0]).max(180);
+            let p = slide(&ok, [b[2], b[3]], [(s[0] + dx as i32).clamp(180, room), (s[1] + dy as i32).max(100)]);
+            update.cd.b.set([b[0], b[1], p[0], p[1]]);
+            update.cd.w.set_size_request(p[0], p[1]);
+        },
+        move |moved| {
+            let Some(cv) = end.cv.upgrade() else { return };
+            if moved {
+                finish(&cv, &end);
+            }
+        },
+    );
 }
 
 /// Конец переноса или растяжения: записать место и пересчитать зоны и размер холста.

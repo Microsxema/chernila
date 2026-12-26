@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use super::common::{live, run_plain};
 use crate::app::{button, column, label, row, text_of, App};
 
+/// Страница «Система»: слева процессы и нагрузка, справа переключатели, ползунки, плеер и быстрый запуск.
 pub fn page(app: &Rc<App>) -> Widget {
     let two = gtk4::Box::new(gtk4::Orientation::Horizontal, 16);
     two.set_homogeneous(true);
@@ -18,11 +19,17 @@ pub fn page(app: &Rc<App>) -> Widget {
     two.upcast()
 }
 
+/// Размер в МБ или ГБ.
 pub(super) fn size(v: f64) -> String {
     let gib = 2f64.powi(30);
-    if v >= gib { format!("{:.1} ГБ", v / gib) } else { format!("{} МБ", (v / 2f64.powi(20)).round()) }
+    if v >= gib {
+        format!("{:.1} ГБ", v / gib)
+    } else {
+        format!("{} МБ", (v / 2f64.powi(20)).round())
+    }
 }
 
+/// Полоса нагрузки с названием и значением.
 fn meter(name: &str, share: f64, text: &str) -> gtk4::Box {
     let b = column(2);
     let r = row(8);
@@ -41,6 +48,7 @@ fn meter(name: &str, share: f64, text: &str) -> gtk4::Box {
     b
 }
 
+/// Процессор, память и список процессов: сортировка «по процессору» или «по памяти», кнопка btop, завершение процесса со вторым нажатием («завершить?»).
 fn processes(app: &Rc<App>, data: &Value) -> Widget {
     let f = |k: &str| data[k].as_f64().unwrap_or(0.0);
     let order = if app.flag("proc-order").is_empty() { "cpu".to_string() } else { app.flag("proc-order") };
@@ -116,6 +124,7 @@ fn processes(app: &Rc<App>, data: &Value) -> Widget {
     block.upcast()
 }
 
+/// Переключатели (Wi-Fi, Bluetooth и другие), ползунки звука и яркости, управление плеером и кнопки быстрого запуска.
 fn controls(app: &Rc<App>, data: &Value) -> Widget {
     let block = column(8);
     block.add_css_class("block");
@@ -192,11 +201,13 @@ fn controls(app: &Rc<App>, data: &Value) -> Widget {
         let b = button(sign);
         b.add_css_class("soft");
         let a = app.clone();
-        b.connect_clicked(move |_| a.call_bg("media", json!({"action": action}), |app, done| {
-            if let Err(e) = done {
-                app.fail(&e);
-            }
-        }));
+        b.connect_clicked(move |_| {
+            a.call_bg("media", json!({"action": action}), |app, done| {
+                if let Err(e) = done {
+                    app.fail(&e);
+                }
+            })
+        });
         keys.append(&b);
     }
     block.append(&keys);

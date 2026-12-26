@@ -10,6 +10,7 @@ use std::process::Command;
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
+/// Сколько ждать ответа git, 90 секунд.
 const TIMEOUT: Duration = Duration::from_secs(90);
 
 pub use crate::proc::Out;
@@ -61,7 +62,9 @@ pub fn git(root: &Path, args: &[&str], check: bool, env: Option<Vec<(OsString, O
     Ok(done)
 }
 
+/// Адрес репозитория по SSH (git@хост:путь, ssh://…): из него берутся хост и путь.
 static SSH_ADDRESS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\A(?:ssh://)?[\w.-]+@([\w.-]+)(?::\d+/|:|/)(.+)\z").unwrap());
+/// Адрес репозитория по http(s) с необязательным именем пользователя.
 static HTTP_ADDRESS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\Ahttps?://(?:[^@/]+@)?([\w.:-]+)/(.+)\z").unwrap());
 
 /// Адрес, по которому репозиторий виден без входа; None для папки на этом компьютере.
@@ -82,8 +85,15 @@ pub fn judge_probe(probe: &Out) -> Result<()> {
     if probe.code == 0 {
         return Err(Problem::new("Репозиторий открытый. Личные данные в него не отправляются."));
     }
-    let closed = ["Authentication failed", "could not read Username", "terminal prompts disabled", "not found",
-                  "returned error: 401", "returned error: 403", "returned error: 404"];
+    let closed = [
+        "Authentication failed",
+        "could not read Username",
+        "terminal prompts disabled",
+        "not found",
+        "returned error: 401",
+        "returned error: 403",
+        "returned error: 404",
+    ];
     if !closed.iter().any(|sign| probe.stderr.contains(sign)) {
         return Err(Problem::new("Не удалось проверить, что репозиторий закрыт. Проверьте сеть."));
     }
@@ -94,37 +104,44 @@ pub fn judge_probe(probe: &Out) -> Result<()> {
 pub fn ensure_private(root: &Path, url: &str) -> Result<()> {
     let Some(address) = web_address(url)? else { return Ok(()) };
     // без настроек и паролей пользователя: смотрим глазами постороннего
-    let mut env: Vec<(OsString, OsString)> = std::env::vars_os()
-        .filter(|(k, _)| !["HOME", "XDG_CONFIG_HOME", "GIT_CONFIG_NOSYSTEM", "GIT_ASKPASS", "SSH_ASKPASS"].iter().any(|n| k == n))
-        .collect();
-    for (k, v) in [("HOME", "/dev/null"), ("XDG_CONFIG_HOME", "/dev/null"), ("GIT_CONFIG_NOSYSTEM", "1"), ("GIT_ASKPASS", "/bin/false"), ("SSH_ASKPASS", "/bin/false")] {
+    let mut env: Vec<(OsString, OsString)> =
+        std::env::vars_os().filter(|(k, _)| !["HOME", "XDG_CONFIG_HOME", "GIT_CONFIG_NOSYSTEM", "GIT_ASKPASS", "SSH_ASKPASS"].iter().any(|n| k == n)).collect();
+    for (k, v) in
+        [("HOME", "/dev/null"), ("XDG_CONFIG_HOME", "/dev/null"), ("GIT_CONFIG_NOSYSTEM", "1"), ("GIT_ASKPASS", "/bin/false"), ("SSH_ASKPASS", "/bin/false")]
+    {
         env.push((k.into(), v.into()));
     }
     let probe = git(root, &["-c", "credential.helper=", "ls-remote", &address], false, Some(env))?;
     judge_probe(&probe)
 }
 
+/// Установлен ли git (есть ли исполняемый файл в PATH).
 fn git_exists() -> bool {
     std::env::var_os("PATH").is_some_and(|paths| std::env::split_paths(&paths).any(|p| p.join("git").is_file()))
 }
 
+/// Копия данных в git: папка данных `root` ведётся как репозиторий, его можно отправить в закрытый репозиторий на GitHub.
 pub struct Sync {
     pub root: PathBuf,
 }
 
 impl Sync {
+    /// Привязать к папке данных; сам репозиторий создаётся при первом обращении.
     pub fn new(root: impl AsRef<Path>) -> Sync {
         Sync { root: root.as_ref().to_path_buf() }
     }
 
+    /// Выполнить команду git в папке данных; ошибка при ненулевом коде выхода.
     fn run(&self, args: &[&str]) -> Result<Out> {
         git(&self.root, args, true, None)
     }
 
+    /// То же, но ненулевой код выхода не считается ошибкой: его разбирает вызывающий.
     fn try_run(&self, args: &[&str]) -> Result<Out> {
         git(&self.root, args, false, None)
     }
 
+    /// Создать репозиторий (ветка main), если его ещё нет.
     fn init(&self) -> Result<()> {
         if !self.root.join(".git").exists() {
             self.run(&["init", "-q", "-b", "main"])?;
@@ -132,6 +149,7 @@ impl Sync {
         Ok(())
     }
 
+    /// Адрес origin или пустая строка, если репозитория или адреса нет.
     pub fn remote(&self) -> Result<String> {
         if !self.root.join(".git").exists() {
             return Ok(String::new());
@@ -139,6 +157,7 @@ impl Sync {
         Ok(self.try_run(&["remote", "get-url", "origin"])?.stdout.trim().to_string())
     }
 
+    /// Задать адрес origin (пустой адрес убирает его); адрес проверяется.
     pub fn set_remote(&self, url: &str) -> Result<()> {
         let url = url.trim();
         self.init()?;
@@ -152,6 +171,7 @@ impl Sync {
         Ok(())
     }
 
+    /// Имя и почта, которыми подписываются коммиты.
     pub fn author(&self) -> Result<Value> {
         let mut found = Obj::new();
         for key in ["name", "email"] {
@@ -160,6 +180,7 @@ impl Sync {
         Ok(Value::Object(found))
     }
 
+    /// Задать имя и почту для коммитов; пустое значение сбрасывает настройку.
     pub fn set_author(&self, name: &str, email: &str) -> Result<()> {
         self.init()?;
         for (key, value) in [("name", name.trim()), ("email", email.trim())] {
@@ -172,6 +193,7 @@ impl Sync {
         Ok(())
     }
 
+    /// Состояние для настроек: адрес, список изменений и число коммитов, ещё не отправленных; без git ничего не делает.
     pub fn status(&self) -> Result<Value> {
         if !git_exists() {
             return Ok(json!({"remote": "", "changes": [], "ahead": 0}));
@@ -192,6 +214,7 @@ impl Sync {
         Ok(if email.trim().is_empty() { vec!["-c", "user.name=desk", "-c", "user.email=desk@localhost"] } else { vec![] })
     }
 
+    /// Закоммитить все изменения; false, если коммитить нечего.
     pub fn commit(&self) -> Result<bool> {
         self.init()?;
         self.run(&["add", "-A"])?;
@@ -205,6 +228,7 @@ impl Sync {
         Ok(true)
     }
 
+    /// Закоммитить и отправить; без адреса только сохраняет локально; перед отправкой убеждается, что репозиторий закрытый.
     pub fn push(&self) -> Result<String> {
         let made = self.commit()?;
         let url = self.remote()?;
@@ -222,6 +246,7 @@ impl Sync {
         Ok(if made || !done.stderr.contains("up-to-date") { "Отправлено" } else { "Отправлять нечего" }.into())
     }
 
+    /// Забрать изменения (pull --rebase); при конфликте отменяет всё и оставляет данные как были.
     pub fn pull(&self) -> Result<String> {
         if self.remote()?.is_empty() {
             return Err(Problem::new("Сначала укажите адрес репозитория"));

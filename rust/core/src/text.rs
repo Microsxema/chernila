@@ -12,6 +12,7 @@ macro_rules! re {
     };
 }
 
+// Слова «сегодня», «завтра», «послезавтра» в тексте задачи.
 re!(WORD, r"(?i)(?<!\S)(сегодня|завтра|послезавтра)(?!\S)");
 re!(DATE, r"(?<!\S)(\d{1,2})\.(\d{1,2})(?!\S)");
 re!(CLOCK, r"(?<!\S)(\d{1,2}):(\d{2})(?!\S)");
@@ -56,13 +57,7 @@ pub fn parse_task(text: &str, now: NaiveDateTime) -> Parsed {
         if let Some((start, end, d, m)) = date {
             // «45.99» — не дата, остаётся в названии
             let found = chrono::NaiveDate::from_ymd_opt(now.year(), m, d).map(|x| x.and_time(now.time()));
-            let found = found.and_then(|dt| {
-                if dt < now - Duration::days(180) {
-                    dt.with_year(dt.year() + 1)
-                } else {
-                    Some(dt)
-                }
-            });
+            let found = found.and_then(|dt| if dt < now - Duration::days(180) { dt.with_year(dt.year() + 1) } else { Some(dt) });
             if let Some(dt) = found {
                 day = Some(dt);
                 text.replace_range(start..end, "");
@@ -179,6 +174,7 @@ pub fn norm_tags(value: &Value) -> Vec<String> {
     found
 }
 
+/// Теги как массив JSON.
 pub fn tags_value(tags: Vec<String>) -> Value {
     Value::Array(tags.into_iter().map(Value::String).collect())
 }
@@ -186,11 +182,7 @@ pub fn tags_value(tags: Vec<String>) -> Value {
 /// Текст без #тегов и сами теги.
 pub fn split_tags(text: &str) -> (String, Vec<String>) {
     let bare = INLINE_TAG.replace_all(text, "");
-    let found: Vec<Value> = INLINE_TAG_FOUND
-        .captures_iter(text)
-        .filter_map(|c| c.ok())
-        .map(|c| Value::String(c[1].to_string()))
-        .collect();
+    let found: Vec<Value> = INLINE_TAG_FOUND.captures_iter(text).filter_map(|c| c.ok()).map(|c| Value::String(c[1].to_string())).collect();
     (squash(&bare), norm_tags(&Value::Array(found)))
 }
 
@@ -260,10 +252,12 @@ pub fn slug(title: &str) -> Option<String> {
     (!cut.is_empty()).then(|| cut.to_string())
 }
 
+/// Дата вида ГГГГ-ММ-ДД.
 pub fn is_iso_day(text: &str) -> bool {
     ISO_DAY.is_match(text).unwrap_or(false)
 }
 
+/// Одно слово из букв, цифр, «_» и «-».
 pub fn is_one_word(text: &str) -> bool {
     ONE_WORD.is_match(text).unwrap_or(false)
 }

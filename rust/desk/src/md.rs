@@ -9,13 +9,15 @@ use regex::Regex;
 use crate::app::{column, label, row, App};
 use crate::media;
 
+/// Экранировать текст для разметки Pango.
 fn esc(text: &str) -> String {
     glib::markup_escape_text(text).to_string()
 }
 
 /// Строка → разметка Pango и имена картинок из неё.
 fn inline(text: &str) -> (String, Vec<String>) {
-    let re = Regex::new(r"!\[([^\]]*)\]\((img/[\w.-]+)\)|\[\[([^\]]+)\]\]|\[([^\]]+)\]\((https?://[^\s)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*|(https?://[^\s<>()]+)").unwrap();
+    let re = Regex::new(r"!\[([^\]]*)\]\((img/[\w.-]+)\)|\[\[([^\]]+)\]\]|\[([^\]]+)\]\((https?://[^\s)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*|(https?://[^\s<>()]+)")
+        .unwrap();
     let (mut out, mut images, mut last) = (String::new(), Vec::new(), 0);
     for m in re.captures_iter(text) {
         let whole = m.get(0).unwrap();
@@ -39,6 +41,7 @@ fn inline(text: &str) -> (String, Vec<String>) {
     (out, images)
 }
 
+/// Выделяемая подпись с разметкой.
 fn text_label(app: &Rc<App>, markup: &str) -> Label {
     let l = label("");
     l.set_markup(markup);
@@ -60,6 +63,7 @@ fn text_label(app: &Rc<App>, markup: &str) -> Label {
     l
 }
 
+/// Положить в ящик картинки заметки (до ширины `max`); файлы берутся из папки заметок пространства.
 fn images_into(app: &Rc<App>, into: &GBox, names: &[String], max: i32) {
     let space = app.space();
     for img in names {
@@ -92,8 +96,8 @@ pub fn render(app: &Rc<App>, text: &str, on_check: Option<Rc<dyn Fn(usize)>>, ma
                 i += 1;
                 source.push_str(lines[i]);
             }
-            let rows: Vec<Vec<String>> = tr.captures_iter(&source)
-                .map(|r| td.captures_iter(&r[1]).map(|c| tag.replace_all(&c[1], "").to_string()).collect()).collect();
+            let rows: Vec<Vec<String>> =
+                tr.captures_iter(&source).map(|r| td.captures_iter(&r[1]).map(|c| tag.replace_all(&c[1], "").to_string()).collect()).collect();
             root.append(&table(app, &rows.iter().map(|r| r.iter().map(|c| esc(c)).collect()).collect::<Vec<_>>()));
         } else if line.trim().starts_with('|') {
             let mut rows = vec![line];
@@ -101,8 +105,8 @@ pub fn render(app: &Rc<App>, text: &str, on_check: Option<Rc<dyn Fn(usize)>>, ma
                 i += 1;
                 rows.push(lines[i]);
             }
-                        let cells: Vec<Vec<String>> = rows.iter().filter(|r| !sep.is_match(r))
-                .map(|r| r.trim().trim_matches('|').split('|').map(|c| inline(c.trim()).0).collect()).collect();
+            let cells: Vec<Vec<String>> =
+                rows.iter().filter(|r| !sep.is_match(r)).map(|r| r.trim().trim_matches('|').split('|').map(|c| inline(c.trim()).0).collect()).collect();
             root.append(&table(app, &cells));
         } else if line.starts_with("```") {
             let mut code = Vec::new();
@@ -119,7 +123,11 @@ pub fn render(app: &Rc<App>, text: &str, on_check: Option<Rc<dyn Fn(usize)>>, ma
             let item = row(6);
             item.set_margin_start((m[1].len() * 8) as i32);
             let check = m.get(2).map(|c| c.as_str().chars().nth(1) != Some(' '));
-            let mark = Label::new(Some(match check { Some(true) => "☑", Some(false) => "☐", None => "•" }));
+            let mark = Label::new(Some(match check {
+                Some(true) => "☑",
+                Some(false) => "☐",
+                None => "•",
+            }));
             mark.add_css_class("muted");
             mark.set_valign(Align::Start);
             item.append(&mark);
@@ -137,7 +145,11 @@ pub fn render(app: &Rc<App>, text: &str, on_check: Option<Rc<dyn Fn(usize)>>, ma
             root.append(&item);
         } else if let Some(m) = head_re.captures(line) {
             let (markup, _) = inline(&m[2]);
-            let (size, color) = match m[1].len() { 1 => ("xx-large", "#fffcf0"), 2 => ("x-large", "#da702c"), _ => ("large", "#da702c") };
+            let (size, color) = match m[1].len() {
+                1 => ("xx-large", "#fffcf0"),
+                2 => ("x-large", "#da702c"),
+                _ => ("large", "#da702c"),
+            };
             let l = text_label(app, &format!("<span size=\"{size}\" foreground=\"{color}\" weight=\"bold\">{markup}</span>"));
             l.set_margin_top(10);
             root.append(&l);
@@ -153,6 +165,7 @@ pub fn render(app: &Rc<App>, text: &str, on_check: Option<Rc<dyn Fn(usize)>>, ma
     root
 }
 
+/// Нарисовать таблицу Markdown сеткой.
 fn table(app: &Rc<App>, rows: &[Vec<String>]) -> Grid {
     let grid = Grid::new();
     grid.set_column_spacing(18);

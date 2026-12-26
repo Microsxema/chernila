@@ -4,7 +4,7 @@ use chernila_core::files::save_json;
 use chernila_core::servers::{self, address, Server};
 use chernila_core::tunnels::{self, parse, problem, Tunnel};
 use chernila_core::work::*;
-use chernila_core::{projects, proc::Out};
+use chernila_core::{proc::Out, projects};
 use chrono::{Duration, NaiveDate, NaiveDateTime};
 use serde_json::json;
 use std::os::unix::fs::PermissionsExt;
@@ -94,14 +94,17 @@ fn servers_file() {
     std::fs::write(tmp.path().join(".ssh/config"), "Host stage prod\n  User x\nhost = db\nHost *.example\n").unwrap();
     assert_eq!(servers::from_config(tmp.path()), ["stage", "prod", "db"]);
     let path = servers::store_path(tmp.path());
-    let items = vec![Server { name: "стенд".into(), note: String::new(), server: "deploy@stage.example.invalid".into(), tags: vec!["сайт".into()], hidden: false },
-                     Server { name: "x".into(), note: String::new(), server: "x".into(), tags: vec![], hidden: true }];
+    let items = vec![
+        Server { name: "стенд".into(), note: String::new(), server: "deploy@stage.example.invalid".into(), tags: vec!["сайт".into()], hidden: false },
+        Server { name: "x".into(), note: String::new(), server: "x".into(), tags: vec![], hidden: true },
+    ];
     servers::save(&path, &items).unwrap();
     assert_eq!(servers::load(&path), items);
     assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
     assert!(!std::fs::read_to_string(&path).unwrap().ends_with('\n'));
     assert!(std::fs::read_to_string(&path).unwrap().contains("\"hidden\": true"));
-    let (style, text) = servers::judge_check(&Out { code: 255, stdout: String::new(), stderr: "x\nPermission denied (publickey).".into() }, std::time::Duration::ZERO);
+    let (style, text) =
+        servers::judge_check(&Out { code: 255, stdout: String::new(), stderr: "x\nPermission denied (publickey).".into() }, std::time::Duration::ZERO);
     assert_eq!((style.as_str(), text.as_str()), ("wait", "сервер отвечает, нужен пароль или другой ключ"));
 }
 
@@ -114,7 +117,16 @@ fn tunnels_parse_and_check() {
     let p = parse("ssh -L 127.0.0.1:8080:web:80 h").unwrap();
     assert_eq!((p.port.as_str(), p.target.as_str()), ("8080", "web:80"));
     assert!(parse("ls -la").is_none() && parse("ssh host").is_none() && parse("ssh -L 80 host").is_none());
-    let mut t = Tunnel { id: "a1".into(), name: "база".into(), note: String::new(), kind: "L".into(), server: "u@h".into(), port: "5433".into(), target: "db.local:5432".into(), tags: vec![] };
+    let mut t = Tunnel {
+        id: "a1".into(),
+        name: "база".into(),
+        note: String::new(),
+        kind: "L".into(),
+        server: "u@h".into(),
+        port: "5433".into(),
+        target: "db.local:5432".into(),
+        tags: vec![],
+    };
     assert_eq!(problem(&t), "");
     assert_eq!(tunnels::command(&t, &["-N".to_string()]).join(" "), "ssh -N -L 5433:db.local:5432 -- u@h");
     assert_eq!(tunnels::describe(&t), "localhost:5433  →  db.local:5432  через u@h");

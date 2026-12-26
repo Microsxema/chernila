@@ -4,47 +4,73 @@ use std::{fs::File, io::Write, path::PathBuf};
 use serde_json::{json, Value};
 use zip::{write::SimpleFileOptions, ZipWriter};
 
+/// Палитра Flexoki (hex без «#»), из неё собирается тема. BG — самый тёмный фон.
 const BG: &str = "100f0f";
+/// Фон чуть светлее.
 const BG2: &str = "1c1b1a";
+/// Тёмно-серый для элементов интерфейса.
 const UI: &str = "282726";
+/// Серый светлее.
 const UI2: &str = "343331";
+/// Серый ещё светлее.
 const UI3: &str = "403e3c";
+/// Основной светлый текст.
 const TX: &str = "cecdc3";
+/// Приглушённый серый текст.
 const TX2: &str = "878580";
+/// Тёмно-серый слабый текст.
 const TX3: &str = "575653";
+/// Почти белый «бумажный».
 const PAPER: &str = "fffcf0";
+/// Красный.
 const RED: &str = "d14d41";
+/// Оранжевый, основной акцент.
 const ORANGE: &str = "da702c";
+/// Жёлтый.
 const YELLOW: &str = "d0a215";
+/// Зелёный.
 const GREEN: &str = "879a39";
+/// Бирюзовый.
 const CYAN: &str = "3aa99f";
+/// Синий.
 const BLUE: &str = "4385be";
+/// Фиолетовый.
 const PURPLE: &str = "8b7ec8";
+/// Пурпурный.
 const MAGENTA: &str = "ce5d97";
 
+/// Один параметр схемы IDE в виде XML: имя и набор пар «параметр — значение».
 fn attribute(name: &str, values: &[(&str, &str)]) -> String {
     let inner: String = values.iter().map(|(k, v)| format!("<option name=\"{k}\" value=\"{v}\"/>")).collect();
     format!("<option name=\"{name}\"><value>{inner}</value></option>")
 }
 
+/// Собрать файлы темы (цвета редактора и интерфейса) и упаковать их в jetbrains/chernila.jar.
 fn main() {
     let colors = [
-        ("CARET_COLOR", ORANGE), ("CARET_ROW_COLOR", BG2), ("SELECTION_BACKGROUND", UI3),
-        ("GUTTER_BACKGROUND", BG), ("LINE_NUMBERS_COLOR", TX3), ("LINE_NUMBER_ON_CARET_ROW_COLOR", TX),
-        ("INDENT_GUIDE", UI), ("SELECTED_INDENT_GUIDE", UI3), ("RIGHT_MARGIN_COLOR", UI),
-        ("CONSOLE_BACKGROUND_KEY", BG), ("ADDED_LINES_COLOR", GREEN), ("MODIFIED_LINES_COLOR", BLUE),
-        ("DELETED_LINES_COLOR", RED), ("DOCUMENTATION_COLOR", UI),
+        ("CARET_COLOR", ORANGE),
+        ("CARET_ROW_COLOR", BG2),
+        ("SELECTION_BACKGROUND", UI3),
+        ("GUTTER_BACKGROUND", BG),
+        ("LINE_NUMBERS_COLOR", TX3),
+        ("LINE_NUMBER_ON_CARET_ROW_COLOR", TX),
+        ("INDENT_GUIDE", UI),
+        ("SELECTED_INDENT_GUIDE", UI3),
+        ("RIGHT_MARGIN_COLOR", UI),
+        ("CONSOLE_BACKGROUND_KEY", BG),
+        ("ADDED_LINES_COLOR", GREEN),
+        ("MODIFIED_LINES_COLOR", BLUE),
+        ("DELETED_LINES_COLOR", RED),
+        ("DOCUMENTATION_COLOR", UI),
     ];
     // цвет: имена атрибутов (по таблице https://stephango.com/flexoki)
     let mut syntax: Vec<(&str, String)> = Vec::new();
-    let mut put = |color: &'static str, names: &str| {
-        match syntax.iter_mut().find(|(c, _)| *c == color) {
-            Some((_, e)) => {
-                e.push(' ');
-                e.push_str(names);
-            }
-            None => syntax.push((color, names.to_string())),
+    let mut put = |color: &'static str, names: &str| match syntax.iter_mut().find(|(c, _)| *c == color) {
+        Some((_, e)) => {
+            e.push(' ');
+            e.push_str(names);
         }
+        None => syntax.push((color, names.to_string())),
     };
     put(GREEN, "DEFAULT_KEYWORD");
     put(CYAN, "DEFAULT_STRING");
@@ -72,7 +98,8 @@ fn main() {
     let scheme = format!(
         "<scheme name=\"chernila\" version=\"142\" parent_scheme=\"Darcula\"><colors>{}</colors><attributes>{}</attributes></scheme>",
         colors.iter().map(|(k, v)| format!("<option name=\"{k}\" value=\"{v}\"/>")).collect::<String>(),
-        attrs.concat());
+        attrs.concat()
+    );
 
     let h = |c: &str| format!("#{c}");
     let theme: Value = json!({
@@ -99,7 +126,9 @@ fn main() {
     let out = std::env::args().nth(1).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("jetbrains/chernila.jar"));
     let mut jar = ZipWriter::new(File::create(&out).expect("не создать jar"));
     let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    for (name, body) in [("META-INF/plugin.xml", plugin.to_string()), ("chernila.theme.json", serde_json::to_string_pretty(&theme).unwrap()), ("chernila.xml", scheme)] {
+    for (name, body) in
+        [("META-INF/plugin.xml", plugin.to_string()), ("chernila.theme.json", serde_json::to_string_pretty(&theme).unwrap()), ("chernila.xml", scheme)]
+    {
         jar.start_file(name, options).unwrap();
         jar.write_all(body.as_bytes()).unwrap();
     }

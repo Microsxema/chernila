@@ -9,7 +9,9 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
+/// Уровень «красный»: нужно сделать сейчас.
 pub const RED: i32 = 2;
+/// Уровень «жёлтый»: скоро или стоит заметить.
 pub const YELLOW: i32 = 1;
 
 /// Состояние системы, которое читается долго.
@@ -24,6 +26,7 @@ pub struct SystemState {
     pub work: Work,
 }
 
+/// Откуда сигнал: задача, батарея, диск, туннель, служба, температура, таймер или счёт.
 pub enum Kind {
     Task(Value),
     Battery,
@@ -36,6 +39,7 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// Имя вида сигнала для интерфейса.
     pub fn name(&self) -> &'static str {
         match self {
             Kind::Task(_) => "task",
@@ -50,6 +54,7 @@ impl Kind {
     }
 }
 
+/// Один сигнал: уровень, ключ (чтобы его можно было скрыть), заголовок, причина и вид.
 pub struct Signal {
     pub level: i32,
     pub key: String,
@@ -58,15 +63,18 @@ pub struct Signal {
     pub kind: Kind,
 }
 
+/// Разобрать срок задачи в дату и время.
 fn stamp(due: &str) -> Option<NaiveDateTime> {
     work::parse_stamp(due)
 }
 
+/// Срок для показа: время, если сегодня, иначе дата и время.
 pub fn due_text(due: &str, now: NaiveDateTime) -> String {
     let when = stamp(due).unwrap_or(now);
     when.format(if when.date() == now.date() { "%H:%M" } else { "%d.%m %H:%M" }).to_string()
 }
 
+/// Вывод команды за 10 секунд; пустая строка, если не получилось.
 fn output(program: &str, args: &[&str]) -> String {
     match proc::run(Command::new(program).args(args), Duration::from_secs(10)) {
         Ok(Some(out)) => out.stdout.trim().to_string(),
@@ -74,6 +82,7 @@ fn output(program: &str, args: &[&str]) -> String {
     }
 }
 
+/// Сколько свободных байт на диске, где лежит путь.
 fn free_bytes(path: &Path) -> Option<u64> {
     use std::os::unix::ffi::OsStrExt;
     let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
@@ -131,33 +140,73 @@ pub fn signals(tasks: &[Value], state: &SystemState, now: NaiveDateTime) -> Vec<
         let minutes = (when - now).num_milliseconds() as f64 / 60000.0;
         let (id, title) = (t["id"].as_str().unwrap_or(""), t["title"].as_str().unwrap_or(""));
         if minutes <= 0.0 {
-            found.push(Signal { level: RED, key: format!("task:{id}"), title: title.into(), why: format!("срок был в {}", due_text(due, now)), kind: Kind::Task(t.clone()) });
+            found.push(Signal {
+                level: RED,
+                key: format!("task:{id}"),
+                title: title.into(),
+                why: format!("срок был в {}", due_text(due, now)),
+                kind: Kind::Task(t.clone()),
+            });
         } else if minutes <= 60.0 {
-            found.push(Signal { level: YELLOW, key: format!("task:{id}"), title: title.into(), why: format!("через {} мин", minutes as i64 + 1), kind: Kind::Task(t.clone()) });
+            found.push(Signal {
+                level: YELLOW,
+                key: format!("task:{id}"),
+                title: title.into(),
+                why: format!("через {} мин", minutes as i64 + 1),
+                kind: Kind::Task(t.clone()),
+            });
         }
     }
     if let Some((capacity, status)) = &state.battery {
         if status == "Discharging" && *capacity <= 20 {
-            found.push(Signal { level: if *capacity <= 8 { RED } else { YELLOW }, key: "battery".into(), title: format!("батарея {capacity}%"), why: "зарядка не подключена".into(), kind: Kind::Battery });
+            found.push(Signal {
+                level: if *capacity <= 8 { RED } else { YELLOW },
+                key: "battery".into(),
+                title: format!("батарея {capacity}%"),
+                why: "зарядка не подключена".into(),
+                kind: Kind::Battery,
+            });
         }
     }
+    /// Гибибайт в байтах.
     const GIB: u64 = 1 << 30;
     if let Some(free) = state.disk.filter(|f| *f < 15 * GIB) {
-        found.push(Signal { level: if free < 5 * GIB { RED } else { YELLOW }, key: "disk".into(), title: "диск почти полон".into(),
-                            why: format!("свободно {:.1} ГБ", free as f64 / GIB as f64), kind: Kind::Disk });
+        found.push(Signal {
+            level: if free < 5 * GIB { RED } else { YELLOW },
+            key: "disk".into(),
+            title: "диск почти полон".into(),
+            why: format!("свободно {:.1} ГБ", free as f64 / GIB as f64),
+            kind: Kind::Disk,
+        });
     }
     for (tunnel, kind, text) in &state.tunnels {
         if kind == "error" || kind == "wait" {
-            found.push(Signal { level: if kind == "error" { RED } else { YELLOW }, key: format!("tunnel:{}", tunnel.id),
-                                title: format!("туннель «{}» {}", tunnel.name, if kind == "error" { "отключился" } else { "подключается" }), why: text.clone(), kind: Kind::Tunnel });
+            found.push(Signal {
+                level: if kind == "error" { RED } else { YELLOW },
+                key: format!("tunnel:{}", tunnel.id),
+                title: format!("туннель «{}» {}", tunnel.name, if kind == "error" { "отключился" } else { "подключается" }),
+                why: text.clone(),
+                kind: Kind::Tunnel,
+            });
         }
     }
     for (scope, unit) in &state.failed {
-        found.push(Signal { level: RED, key: format!("unit:{unit}"), title: format!("служба {unit} упала"),
-                            why: if scope == "--system" { "системная" } else { "пользовательская" }.into(), kind: Kind::Unit });
+        found.push(Signal {
+            level: RED,
+            key: format!("unit:{unit}"),
+            title: format!("служба {unit} упала"),
+            why: if scope == "--system" { "системная" } else { "пользовательская" }.into(),
+            kind: Kind::Unit,
+        });
     }
     if let (Some(temp), true) = (state.temp.filter(|t| *t != 0), state.hot) {
-        found.push(Signal { level: if temp >= 95 { RED } else { YELLOW }, key: "temp".into(), title: format!("процессор {temp}°"), why: "держится дольше минуты".into(), kind: Kind::Temp });
+        found.push(Signal {
+            level: if temp >= 95 { RED } else { YELLOW },
+            key: "temp".into(),
+            title: format!("процессор {temp}°"),
+            why: "держится дольше минуты".into(),
+            kind: Kind::Temp,
+        });
     }
     if let Some(timer) = work::running(&state.work) {
         let spent = work::hours(timer, now);
@@ -166,7 +215,13 @@ pub fn signals(tasks: &[Value], state: &SystemState, now: NaiveDateTime) -> Vec<
             level: if spent >= 4.0 { YELLOW } else { 0 },
             key: format!("timer:{}", timer["id"].as_str().unwrap_or("")),
             title: format!("идёт таймер {} · {}", work::clock(spent), work::name_of(&state.work, timer["client"].as_str().unwrap_or(""))),
-            why: if spent >= 4.0 { "давно не останавливался".into() } else if note.is_empty() { "работа".into() } else { note.into() },
+            why: if spent >= 4.0 {
+                "давно не останавливался".into()
+            } else if note.is_empty() {
+                "работа".into()
+            } else {
+                note.into()
+            },
             kind: Kind::Timer,
         });
     }

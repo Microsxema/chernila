@@ -14,6 +14,7 @@ use crate::app::App;
 /// Ширины миниатюр вишлиста.
 pub const SIZES: [i32; 2] = [32, 480];
 
+/// Папка кэша уменьшенных картинок: $XDG_CACHE_HOME/chernila/thumbs (по умолчанию ~/.cache).
 fn cache_dir() -> PathBuf {
     std::env::var_os("XDG_CACHE_HOME")
         .filter(|p| !p.is_empty())
@@ -88,6 +89,7 @@ impl App {
         });
     }
 
+    /// Скопировать текст в буфер обмена.
     pub fn copy_text(&self, text: &str) {
         WidgetExt::display(&self.window).clipboard().set_text(text);
     }

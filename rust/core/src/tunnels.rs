@@ -10,11 +10,16 @@ use std::process::Command;
 use std::sync::LazyLock;
 use std::time::Duration;
 
+/// Виды SSH-туннелей: L — порт сервера к себе, R — свой порт на сервер, D — SOCKS-прокси.
 pub const KINDS: [(&str, &str); 3] = [("L", "-L  порт сервера к себе"), ("R", "-R  свой порт на сервер"), ("D", "-D  SOCKS-прокси")];
+/// Параметры ssh для фонового туннеля: без оболочки (-N), без вопросов (BatchMode), с проверкой связи и таймаутом.
 pub const SSH_OPTIONS: [&str; 9] = ["-N", "-o", "BatchMode=yes", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30", "-o", "ConnectTimeout=10"];
 
+/// Цель «хост:порт» (хост — имя или IPv6 в скобках).
 static TARGET: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\A([\w.-]+|\[[0-9a-fA-F:]+\]):(\d+)\z").unwrap());
+/// Разбивает строку по двоеточиям, не трогая IPv6 в квадратных скобках.
 static PARTS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[[^\]]*\]|[^:]+").unwrap());
+/// Только буквы, цифры и подчёркивание: так проверяется номер туннеля.
 static WORDS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\A\w+\z").unwrap());
 
 /// Параметры ssh по умолчанию.
@@ -22,6 +27,7 @@ pub fn ssh_options() -> Vec<String> {
     SSH_OPTIONS.iter().map(|s| s.to_string()).collect()
 }
 
+/// Сохранённый туннель: номер, название, заметка, вид, сервер, порт, цель и теги.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Tunnel {
     pub id: String,
@@ -34,6 +40,7 @@ pub struct Tunnel {
     pub tags: Vec<String>,
 }
 
+/// Результат разбора строки с командой ssh (вид, сервер, порт, цель) и что из неё пропущено.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Parsed {
     pub kind: String,
@@ -43,6 +50,7 @@ pub struct Parsed {
     pub skipped: String,
 }
 
+/// Порт — целое число от 1 до 65535.
 fn valid_port(text: &str) -> bool {
     !text.is_empty() && text.chars().all(|c| c.is_ascii_digit()) && text.parse::<u64>().is_ok_and(|p| 0 < p && p < 65536)
 }
@@ -105,13 +113,25 @@ pub fn parse(text: &str) -> Option<Parsed> {
     } else {
         return None;
     };
-    Some(Parsed { kind: kind.to_string(), server: if port.is_empty() { server } else { format!("{server}:{port}") }, port: local, target, skipped: skipped.join(" ") })
+    Some(Parsed {
+        kind: kind.to_string(),
+        server: if port.is_empty() { server } else { format!("{server}:{port}") },
+        port: local,
+        target,
+        skipped: skipped.join(" "),
+    })
 }
 
+/// Аргумент пересылки для ssh: «порт» для SOCKS, иначе «порт:цель».
 pub fn forward(t: &Tunnel) -> String {
-    if t.kind == "D" { t.port.clone() } else { format!("{}:{}", t.port, t.target) }
+    if t.kind == "D" {
+        t.port.clone()
+    } else {
+        format!("{}:{}", t.port, t.target)
+    }
 }
 
+/// Полная команда ssh для туннеля с заданными параметрами.
 pub fn command(t: &Tunnel, options: &[String]) -> Vec<String> {
     let mut all = vec!["ssh".to_string()];
     all.extend(options.iter().cloned());
@@ -119,6 +139,7 @@ pub fn command(t: &Tunnel, options: &[String]) -> Vec<String> {
     all
 }
 
+/// Описание туннеля человеческим языком: откуда куда и через какой сервер.
 pub fn describe(t: &Tunnel) -> String {
     match t.kind.as_str() {
         "L" => format!("localhost:{}  →  {}  через {}", t.port, t.target, t.server),
@@ -127,6 +148,7 @@ pub fn describe(t: &Tunnel) -> String {
     }
 }
 
+/// Имя временной службы systemd, в которой работает туннель: chernila-tunnel-<номер>.
 pub fn unit(t: &Tunnel) -> String {
     format!("chernila-tunnel-{}", t.id)
 }
@@ -181,26 +203,36 @@ pub fn start(t: &Tunnel) -> String {
     }
 }
 
+/// Остановить службу туннеля и сбросить её состояние сбоя.
 pub fn stop(t: &Tunnel) {
     let name = unit(t);
     proc::output("systemctl", &["--user", "stop", &name]);
     proc::output("systemctl", &["--user", "reset-failed", &name]);
 }
 
+/// Прочитать tunnels.json; записи неверного вида, с неверным номером или с проблемами отбрасываются.
 pub fn load(path: &Path) -> Vec<Tunnel> {
     let items: Vec<Tunnel> = load_items(path, |item| {
         Some(Some(Tunnel {
-            id: field(item, "id")?, name: field(item, "name")?, note: field(item, "note")?, kind: field(item, "kind")?,
-            server: field(item, "server")?, port: field(item, "port")?, target: field(item, "target")?, tags: string_list(item, "tags")?,
+            id: field(item, "id")?,
+            name: field(item, "name")?,
+            note: field(item, "note")?,
+            kind: field(item, "kind")?,
+            server: field(item, "server")?,
+            port: field(item, "port")?,
+            target: field(item, "target")?,
+            tags: string_list(item, "tags")?,
         }))
     });
     items.into_iter().filter(|t| KINDS.iter().any(|(k, _)| *k == t.kind) && WORDS.is_match(&t.id).unwrap_or(false) && problem(t).is_empty()).collect()
 }
 
+/// Записать tunnels.json.
 pub fn save(path: &Path, items: &[Tunnel]) -> crate::Result<()> {
     save_json(path, items, true)
 }
 
+/// Путь tunnels.json в папке данных.
 pub fn store_path(dir: &Path) -> PathBuf {
     dir.join("tunnels.json")
 }
