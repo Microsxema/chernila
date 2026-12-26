@@ -190,21 +190,134 @@ pub fn refresh_tray(app: &Rc<App>) {
     });
 }
 
-/// Время уведомления для показа; для старых без времени «раньше».
-fn when(iso: &str) -> String {
-    if iso.len() < 16 {
-        return "раньше".into();
+/// Название дня для заголовка группы: «сегодня», «вчера», «5 дек»; для старых без времени «раньше».
+fn day_title(day: &str, today: NaiveDate) -> String {
+    let Ok(d) = NaiveDate::parse_from_str(day, "%Y-%m-%d") else { return "раньше".into() };
+    match (today - d).num_days() {
+        0 => "сегодня".into(),
+        1 => "вчера".into(),
+        _ => format!("{} {}", d.day(), SHORT_MONTHS[d.month0() as usize]),
     }
-    let today = Local::now().format("%Y-%m-%d").to_string();
-    let time = &iso[11..16];
-    if iso.starts_with(&today) {
-        return time.into();
-    }
-    let (day, month) = (iso[8..10].trim_start_matches('0'), iso[5..7].parse::<usize>().unwrap_or(1));
-    format!("{day} {}, {time}", SHORT_MONTHS[month.clamp(1, 12) - 1])
 }
 
-/// Окно со списком уведомлений; открытие отмечает их прочитанными.
+/// Один пункт списка уведомлений: само уведомление и номера всех склеенных с ним повторов.
+struct Entry2 {
+    item: Value,
+    ns: Vec<i64>,
+}
+
+/// Подряд идущие одинаковые уведомления (то же приложение, заголовок и текст) склеиваются в одно с числом повторов.
+fn merge(items: &[Value]) -> Vec<Entry2> {
+    let key = |i: &Value| (text_of(i, "app"), text_of(i, "summary"), text_of(i, "body"));
+    let mut out: Vec<Entry2> = Vec::new();
+    for item in items {
+        let n = item["n"].as_i64().unwrap_or(0);
+        match out.last_mut() {
+            Some(last) if key(&last.item) == key(item) => last.ns.push(n),
+            _ => out.push(Entry2 { item: item.clone(), ns: vec![n] }),
+        }
+    }
+    out
+}
+
+/// Номер цвета значка приложения: одно и то же имя всегда даёт один и тот же цвет.
+fn tone(name: &str) -> usize {
+    name.bytes().fold(7u32, |h, b| h.wrapping_mul(31).wrapping_add(b as u32)) as usize % 6
+}
+
+/// Срочность из ответа mako: «critical»/«low» или число 2/0.
+fn urgency(item: &Value) -> &'static str {
+    match text_of(item, "urgency").to_lowercase().as_str() {
+        "critical" | "2" => "critical",
+        "low" | "0" => "low",
+        _ => "normal",
+    }
+}
+
+/// Удалить уведомления по очереди (каждое отдельным вызовом ядра) и обновить список.
+fn remove_all(app: &Rc<App>, mut ns: Vec<i64>) {
+    let Some(n) = ns.pop() else {
+        refresh_tray(app);
+        return;
+    };
+    app.call_bg("notification_remove", json!({"n": n}), move |app, done| {
+        if let Err(e) = done {
+            app.fail(&e);
+        }
+        remove_all(app, ns);
+    });
+}
+
+/// Карточка одного уведомления: цветной значок с буквой приложения, название и время, заголовок, текст, «×» при наведении.
+fn note_card(app: &Rc<App>, entry: &Entry2, fresh: bool) -> gtk4::Box {
+    let item = &entry.item;
+    let card = row(12);
+    card.add_css_class("note-card");
+    let app_name = text_of(item, "app");
+    let shown = if app_name.is_empty() { "система".to_string() } else { app_name };
+    let level = urgency(item);
+    let chip = label(&shown.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default());
+    chip.add_css_class("note-chip");
+    chip.add_css_class(&format!("tone-{}", tone(&shown)));
+    if level == "critical" {
+        chip.add_css_class("critical");
+    }
+    chip.set_valign(Align::Start);
+    chip.set_halign(Align::Center);
+    chip.set_xalign(0.5);
+    card.append(&chip);
+
+    let text = column(3);
+    text.set_hexpand(true);
+    let top = row(8);
+    let summary = text_of(item, "summary");
+    // у части программ название приложения совпадает с заголовком — второй раз его не показываем
+    let who = label(if shown == summary { "" } else { &shown });
+    who.add_css_class("note-app");
+    who.set_hexpand(true);
+    top.append(&who);
+    if fresh {
+        let dot = label("●");
+        dot.add_css_class("note-fresh");
+        top.append(&dot);
+    }
+    let iso = text_of(item, "time");
+    let time = label(if iso.len() >= 16 { &iso[11..16] } else { "" });
+    time.add_css_class("muted");
+    top.append(&time);
+    if entry.ns.len() > 1 {
+        let times = label(&format!("×{}", entry.ns.len()));
+        times.add_css_class("note-count");
+        top.append(&times);
+    }
+    let rm = button("×");
+    rm.add_css_class("note-rm");
+    let (a, ns) = (app.clone(), entry.ns.clone());
+    rm.connect_clicked(move |_| {
+        a.close_modal();
+        remove_all(&a, ns.clone());
+    });
+    top.append(&rm);
+    text.append(&top);
+    let title = label(&summary);
+    title.add_css_class("note-title");
+    if level == "critical" {
+        title.add_css_class("late-text");
+    }
+    text.append(&title);
+    let body = text_of(item, "body");
+    if !body.is_empty() {
+        let b = label(&body);
+        b.add_css_class("muted");
+        b.set_lines(4);
+        b.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        text.append(&b);
+    }
+    card.append(&text);
+    card
+}
+
+/// Окно со списком уведомлений: по дням, одинаковые подряд склеены; открытие отмечает их прочитанными.
 pub fn tray(app: &Rc<App>) {
     let seen = read_until();
     let items = items_of(app);
@@ -217,12 +330,26 @@ pub fn tray(app: &Rc<App>) {
     update_bell(app);
     let a = app.clone();
     app.modal(move |b| {
+        b.add_css_class("tray");
         let head = row(8);
+        let titles = column(2);
+        titles.set_hexpand(true);
         let t = label("Уведомления");
-        t.set_hexpand(true);
-        head.append(&t);
+        t.add_css_class("tray-title");
+        titles.append(&t);
+        let fresh_count = items.iter().filter(|i| i["n"].as_i64().unwrap_or(0) > seen).count();
+        let sub = match (items.len(), fresh_count) {
+            (0, _) => "пока ничего".to_string(),
+            (n, 0) => format!("всего {n}"),
+            (n, f) => format!("всего {n}, новых {f}"),
+        };
+        let s = label(&sub);
+        s.add_css_class("muted");
+        titles.append(&s);
+        head.append(&titles);
         let clear = button("очистить всё");
         clear.add_css_class("soft");
+        clear.set_valign(Align::Start);
         clear.set_sensitive(!items.is_empty());
         let a1 = a.clone();
         clear.connect_clicked(move |_| {
@@ -236,60 +363,37 @@ pub fn tray(app: &Rc<App>) {
         });
         let close = button("×");
         close.add_css_class("soft");
+        close.set_valign(Align::Start);
         let a2 = a.clone();
         close.connect_clicked(move |_| a2.close_modal());
         head.append(&clear);
         head.append(&close);
         b.append(&head);
-        let list = column(8);
-        for item in &items {
-            let card = column(4);
-            card.add_css_class("line");
-            if item["n"].as_i64().unwrap_or(0) > seen {
-                card.add_css_class("fresh");
+
+        let list = column(6);
+        let today = Local::now().date_naive();
+        let mut day = String::new();
+        let mut first = true;
+        for entry in merge(&items) {
+            let iso = text_of(&entry.item, "time");
+            let this = if iso.len() >= 10 { iso[..10].to_string() } else { String::new() };
+            if first || this != day {
+                let h = label(&day_title(&this, today));
+                h.add_css_class("tray-day");
+                list.append(&h);
+                day = this;
+                first = false;
             }
-            let top = row(8);
-            let who = label(&{
-                let n = text_of(item, "app");
-                if n.is_empty() {
-                    "система".to_string()
-                } else {
-                    n
-                }
-            });
-            who.add_css_class("muted");
-            who.set_hexpand(true);
-            top.append(&who);
-            let time = label(&when(&text_of(item, "time")));
-            time.add_css_class("muted");
-            top.append(&time);
-            let rm = button("×");
-            let (a3, n) = (a.clone(), item["n"].clone());
-            rm.connect_clicked(move |_| {
-                a3.close_modal();
-                a3.call_bg("notification_remove", json!({"n": n}), |app, done| {
-                    if let Err(e) = done {
-                        app.fail(&e);
-                    }
-                    refresh_tray(app);
-                });
-            });
-            top.append(&rm);
-            card.append(&top);
-            card.append(&label(&text_of(item, "summary")));
-            if !text_of(item, "body").is_empty() {
-                let body = label(&text_of(item, "body"));
-                body.add_css_class("muted");
-                card.append(&body);
-            }
-            list.append(&card);
+            let fresh = entry.ns.iter().any(|n| *n > seen);
+            list.append(&note_card(&a, &entry, fresh));
         }
         if items.is_empty() {
             let l = label("Нет уведомлений.");
             l.add_css_class("muted");
             list.append(&l);
         }
-        let scroll = ScrolledWindow::builder().child(&list).min_content_height(120).max_content_height(520).propagate_natural_height(true).build();
+        let scroll = ScrolledWindow::builder().child(&list).min_content_height(120).max_content_height(560).propagate_natural_height(true).build();
+        scroll.set_hscrollbar_policy(gtk4::PolicyType::Never);
         b.append(&scroll);
     });
 }
@@ -429,5 +533,42 @@ pub fn shot(root: &Path) {
         if alive {
             unsafe { libc::kill(pid, libc::SIGWINCH) }; // перечитать холст
         }
+    }
+}
+
+#[cfg(test)]
+mod notice_tests {
+    use super::*;
+
+    fn note(n: i64, app: &str, summary: &str) -> Value {
+        json!({"n": n, "app": app, "summary": summary, "body": "", "time": "2026-12-26T14:00:00"})
+    }
+
+    #[test]
+    fn repeated_notices_are_merged_only_when_adjacent() {
+        let items = vec![note(5, "a", "x"), note(4, "a", "x"), note(3, "b", "x"), note(2, "a", "x")];
+        let m = merge(&items);
+        assert_eq!(m.len(), 3);
+        assert_eq!(m[0].ns, vec![5, 4]);
+        assert_eq!(m[2].ns, vec![2]);
+    }
+
+    #[test]
+    fn day_titles_and_tones_are_stable() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 26).unwrap();
+        assert_eq!(day_title("2026-12-26", today), "сегодня");
+        assert_eq!(day_title("2026-12-25", today), "вчера");
+        assert_eq!(day_title("2026-12-03", today), "3 дек");
+        assert_eq!(day_title("", today), "раньше");
+        assert_eq!(tone("flameshot"), tone("flameshot"));
+        assert!(tone("anything") < 6);
+    }
+
+    #[test]
+    fn urgency_accepts_words_and_numbers() {
+        assert_eq!(urgency(&json!({"urgency": "critical"})), "critical");
+        assert_eq!(urgency(&json!({"urgency": "2"})), "critical");
+        assert_eq!(urgency(&json!({"urgency": "low"})), "low");
+        assert_eq!(urgency(&json!({})), "normal");
     }
 }

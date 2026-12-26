@@ -78,7 +78,7 @@ fn view(app: &Rc<App>, data: &Value) -> Widget {
     form.append(&ok);
     block.append(&form);
     let scope = row(8);
-    for (text, value) in [("все проекты", false), ("только этого пространства", true)] {
+    for (text, value) in [("этого пространства", true), ("все проекты", false)] {
         let b = button(text);
         b.add_css_class(if only == value { "main" } else { "soft" });
         let a = app.clone();
@@ -116,6 +116,15 @@ fn view(app: &Rc<App>, data: &Value) -> Widget {
         short.add_css_class("muted");
         short.set_hexpand(true);
         head.append(&short);
+        // в общем списке проект из другого пространства (или без него) привязывается к текущему одним нажатием
+        let here = text_of(&data_now, "space");
+        if !only && !here.is_empty() && text_of(p, "space") != here {
+            let take = button("в это пространство");
+            take.add_css_class("soft");
+            let (a, pth, id) = (app.clone(), path.clone(), here.clone());
+            take.connect_clicked(move |_| run_plain(&a, "project_space", json!({"path": pth, "space": id}), None));
+            head.append(&take);
+        }
         let mut names = vec!["без пространства".to_string()];
         names.extend(spaces.iter().map(|s| text_of(s, "name")));
         let list = StringList::new(&names.iter().map(String::as_str).collect::<Vec<_>>());
