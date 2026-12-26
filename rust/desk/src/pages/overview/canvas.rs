@@ -19,6 +19,18 @@ pub(super) struct Zn {
     pub(super) count: gtk4::Label,
 }
 
+impl Zn {
+    /// Сколько места зона занимает на холсте: развёрнутая — всю рамку, свёрнутая — только полосу шапки той же ширины.
+    pub(super) fn footprint(&self) -> B {
+        let b = self.b.get();
+        if self.folded {
+            [b[0], b[1], b[2], ZONE_HEAD]
+        } else {
+            b
+        }
+    }
+}
+
 /// Холст: ссылка на приложение, поле `Fixed`, списки карточек и зон; общее состояние перетаскивания и размера.
 pub(super) struct Cv {
     pub(super) app: Rc<App>,
@@ -31,20 +43,24 @@ pub(super) struct Cv {
 }
 
 impl Cv {
-    /// Всё, во что карточка упирается при переносе: соседние карточки и шапки развёрнутых зон.
+    /// Всё, во что карточка упирается при переносе: соседние карточки и шапки зон.
     /// В зону карточка входит только через её тело: за шапку (название, ручка, счётчик) она не цепляется.
     pub(super) fn others(&self, id: &str) -> Vec<B> {
         let heads = self
             .zones
             .borrow()
             .iter()
-            .filter(|z| !z.folded)
             .map(|z| {
                 let b = z.b.get();
                 [b[0], b[1], b[2], ZONE_HEAD - GAP]
             })
             .collect::<Vec<_>>();
         self.cards.borrow().iter().filter(|c| c.id != id).map(|c| c.b.get()).chain(heads).collect()
+    }
+
+    /// Развёрнутая зона, в которую попадает центр рамки.
+    pub(super) fn zone_at(&self, b: &B) -> Option<Rc<Zn>> {
+        self.zones.borrow().iter().find(|z| !z.folded && centre_in(&z.b.get(), b)).cloned()
     }
 
     /// Карточки, центр которых лежит внутри рамки.
@@ -104,8 +120,6 @@ pub(super) fn head_button(text: &str, tip: &str) -> gtk4::Button {
     b
 }
 
-/// Перенос и растяжение с порогом в 5 пикселей: короткий щелчок ничего не двигает. Смещение считается в координатах неподвижного холста `stable`: виджет под жестом
-/// сам едет за курсором, и в его собственных координатах смещение дрожало бы.
 /// Прокрутка холста по вертикали: нужна, чтобы карточку нельзя было утащить ниже видимой области.
 pub(super) fn view_top(fixed: &Fixed) -> i32 {
     fixed
@@ -331,7 +345,7 @@ pub fn drop_tools(app: &Rc<App>) {
     }
 }
 
-/// Выравнивание: карточки раскладываются заново, зоны с содержимым встают под ними.
+/// Выравнивание: карточки вне зон раскладываются заново, зоны встают под ними целиком (их размер и карточки внутри не меняются).
 pub(super) fn arrange(cv: &Rc<Cv>) {
     let app = &cv.app;
     let data = app.data.borrow().clone();
@@ -339,10 +353,11 @@ pub(super) fn arrange(cv: &Rc<Cv>) {
     /// Зона вместе с её карточками при выравнивании: размер и состав.
     struct Group {
         id: String,
+        at: [i32; 2],
+        folded: bool,
         w: i32,
         h: i32,
         members: Vec<(String, B)>,
-        tall: i32,
     }
     let zones = data["zones"].as_array().cloned().unwrap_or_default();
     let mut groups = Vec::new();
@@ -356,7 +371,7 @@ pub(super) fn arrange(cv: &Rc<Cv>) {
             cv.inside(&node.b.get()).iter().map(|c| (c.id.clone(), c.b.get())).collect()
         };
         let b = box_of(&z["box"]).unwrap_or(node.b.get());
-        groups.push(Group { id, w: b[2], h: b[3], members, tall: node.b.get()[3] });
+        groups.push(Group { id, at: [b[0], b[1]], folded: node.folded, w: b[2], h: b[3], members });
     }
     let taken: HashSet<String> = groups.iter().flat_map(|g| g.members.iter().map(|m| m.0.clone())).collect();
     let hidden: Vec<String> = data["canvas"].as_object().into_iter().flatten().filter(|(_, v)| v.is_null()).map(|(k, _)| k.clone()).collect();
@@ -380,24 +395,11 @@ pub(super) fn arrange(cv: &Rc<Cv>) {
     }
     let mut placed: Vec<B> = boxes.values().copied().collect();
     for g in groups {
-        let pad = 12;
-        let (mut cx, mut cy, mut row_h, mut used) = (pad, 44, 0, 0);
-        let mut sorted = g.members.clone();
-        sorted.sort_by_key(|m| (m.1[1], m.1[0]));
-        let mut put: Vec<(String, B)> = Vec::new();
-        for (id, b) in &sorted {
-            if cx > pad && cx + b[2] > g.w - pad {
-                cx = pad;
-                cy += row_h + GAP;
-                row_h = 0;
-            }
-            put.push((id.clone(), [cx, cy, b[2], b[3]]));
-            cx += b[2] + GAP;
-            row_h = row_h.max(b[3]);
-            used = used.max(cx - GAP + pad);
-        }
-        let w = if put.is_empty() { g.w } else { used.max(260) };
-        let h = if put.is_empty() { g.h.max(g.tall) } else { (cy + row_h + pad).max(120) };
+        // внутри зоны ничего не перестраивается: размер зоны и положение карточек в ней сохраняются, зона переезжает целиком
+        let (w, h) = (g.w, g.h);
+        // свёрнутая зона занимает только полосу шапки: под неё место не резервируется
+        let seen = if g.folded { ZONE_HEAD } else { h };
+        let put: Vec<(String, B)> = g.members.iter().map(|(id, b)| (id.clone(), [b[0] - g.at[0], b[1] - g.at[1], b[2], b[3]])).collect();
         let mut lefts: Vec<i32> = std::iter::once(16).chain(placed.iter().map(|r| r[0] + r[2] + GAP)).collect();
         let mut tops: Vec<i32> = std::iter::once(16).chain(placed.iter().map(|r| r[1] + r[3] + GAP)).collect();
         lefts.sort();
@@ -405,13 +407,13 @@ pub(super) fn arrange(cv: &Rc<Cv>) {
         let mut at = [16, *tops.last().unwrap_or(&16)];
         'found: for &top in &tops {
             for &left in &lefts {
-                if left + w <= width - 16 && !placed.iter().any(|r| near(&[left, top, w, h], r)) {
+                if left + w <= width - 16 && !placed.iter().any(|r| near(&[left, top, w, seen], r)) {
                     at = [left, top];
                     break 'found;
                 }
             }
         }
-        placed.push([at[0], at[1], w, h]);
+        placed.push([at[0], at[1], w, seen]);
         call("update_zone", app.in_space(json!({"zone": g.id, "box": [at[0], at[1], w, h]})));
         for (id, r) in put {
             call("place", app.in_space(json!({"card": id, "box": [at[0] + r[0], at[1] + r[1], r[2], r[3]]})));

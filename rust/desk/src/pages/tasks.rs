@@ -37,7 +37,7 @@ pub fn page(app: &Rc<App>) -> Widget {
     crate::pages::overview::drop_tools(app);
     app.quick_row.append(&bar);
     if app.editing_columns.get() {
-        let hint = label("правка колонок: переименовать, переставить, добавить, убрать");
+        let hint = label("Правка колонок: название меняется в поле, стрелки переставляют колонки, «×» убирает колонку (задачи не удаляются)");
         hint.add_css_class("muted");
         hint.set_xalign(0.0);
         page.append(&hint);
@@ -74,7 +74,8 @@ pub(super) fn board(app: &Rc<App>) -> Widget {
             col.add_css_class("done");
         }
         if edit {
-            col.append(&column_head(c, i, columns.len(), &columns, save.clone()));
+            col.add_css_class("editing");
+            col.append(&column_head(c, i, (columns.len(), mine.len()), &columns, save.clone()));
         } else {
             let t = label(&format!("{} · {}", text_of(c, "name").to_uppercase(), mine.len()));
             t.add_css_class("column-title");
@@ -114,10 +115,11 @@ pub(super) fn board(app: &Rc<App>) -> Widget {
 }
 
 /// Заголовок колонки в режиме правки: название (сохраняется по Enter и при уходе из поля), «←» «→» меняют порядок, «×» удаляет со вторым нажатием; колонка «done» не удаляется.
-fn column_head(c: &Value, i: usize, count: usize, columns: &[Value], save: impl Fn(Vec<Value>) + Clone + 'static) -> gtk4::Box {
-    let head = row(6);
-    head.set_margin_bottom(8);
-    let name = Entry::builder().text(text_of(c, "name")).hexpand(true).build();
+fn column_head(c: &Value, i: usize, (count, tasks): (usize, usize), columns: &[Value], save: impl Fn(Vec<Value>) + Clone + 'static) -> gtk4::Box {
+    let head = row(4);
+    head.add_css_class("column-head");
+    let name = Entry::builder().text(text_of(c, "name")).hexpand(true).placeholder_text("название колонки").build();
+    name.add_css_class("column-name");
     let id = text_of(c, "id");
     // имя сохраняется по Enter и при уходе из поля, иначе набранное терялось при щелчке мимо
     let rename: Rc<dyn Fn(&Entry)> = {
@@ -148,8 +150,13 @@ fn column_head(c: &Value, i: usize, count: usize, columns: &[Value], save: impl 
     focus.connect_leave(move |_| r(&e));
     name.add_controller(focus);
     head.append(&name);
-    for (text, to, ok) in [("←", i.wrapping_sub(1), i > 0), ("→", i + 1, i + 1 < count)] {
-        let b = button(text);
+    let n = label(&tasks.to_string());
+    n.add_css_class("chip");
+    n.set_tooltip_text(Some("задач в колонке"));
+    head.append(&n);
+    for (text, tip, to, ok) in [("←", "сдвинуть влево", i.wrapping_sub(1), i > 0), ("→", "сдвинуть вправо", i + 1, i + 1 < count)]
+    {
+        let b = tool_button(text, tip);
         b.set_sensitive(ok);
         let (cols, s) = (columns.to_vec(), save.clone());
         b.connect_clicked(move |_| {
@@ -160,12 +167,11 @@ fn column_head(c: &Value, i: usize, count: usize, columns: &[Value], save: impl 
         head.append(&b);
     }
     if text_of(c, "id") == "done" {
-        let ok = button("✓");
+        let ok = tool_button("✓", "колонка завершённых задач: удалить нельзя");
         ok.set_sensitive(false);
-        ok.set_tooltip_text(Some("колонка завершённых задач: удалить нельзя"));
         head.append(&ok);
     } else {
-        let drop = button("×");
+        let drop = tool_button("×", "убрать колонку (второе нажатие подтверждает)");
         let (cols, s, id) = (columns.to_vec(), save, text_of(c, "id"));
         let armed = std::rc::Rc::new(std::cell::Cell::new(false));
         drop.connect_clicked(move |b| {
@@ -175,15 +181,25 @@ fn column_head(c: &Value, i: usize, count: usize, columns: &[Value], save: impl 
             }
             armed.set(true);
             b.set_label("убрать?");
+            b.add_css_class("danger");
             let (b, armed) = (b.clone(), armed.clone());
             glib::timeout_add_local_once(std::time::Duration::from_secs(3), move || {
                 armed.set(false);
                 b.set_label("×");
+                b.remove_css_class("danger");
             });
         });
         head.append(&drop);
     }
     head
+}
+
+/// Маленькая кнопка заголовка колонки в режиме правки.
+fn tool_button(text: &str, tip: &str) -> gtk4::Button {
+    let b = button(text);
+    b.add_css_class("cardbtn");
+    b.set_tooltip_text(Some(tip));
+    b
 }
 
 /// Карточка задачи: название, срок (просроченный подсвечивается, кроме выполненных) и теги; щелчок открывает правку, перетаскивание на другую колонку переносит задачу.

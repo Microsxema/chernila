@@ -9,7 +9,7 @@ use gtk4::prelude::*;
 use gtk4::{gio, glib, Align, Box as GBox, Entry, Fixed, GestureDrag, Overlay, PolicyType, ScrolledWindow, TextView, Widget};
 use serde_json::{json, Value};
 
-use self::geometry::{free_spot, near, slide, B, GAP};
+use self::geometry::{edge_resize, flow, free_spot, keep_inside, near, slide, B, GAP};
 
 /// Высота шапки зоны: карточки внутри ложатся ниже неё, а не на ручку и название.
 const ZONE_HEAD: i32 = 38;

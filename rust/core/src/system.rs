@@ -33,7 +33,7 @@ const ICON_EXT: [&str; 3] = [".png", ".svg", ".xpm"];
 const TRAY_LIMIT: usize = 100;
 
 /// Читают долго и ничего не пишут — их можно выполнять без общей очереди.
-pub const SLOW: [&str; 7] = ["servers", "server_check", "processes", "controls", "signals", "notifications", "tray_icons"];
+pub const SLOW: [&str; 10] = ["servers", "server_check", "processes", "controls", "signals", "notifications", "tray_icons", "disk", "health", "updates"];
 /// Имена команд, которые принимает `System::call` (остальные — в MORE_CALLS).
 pub const CALLS: [&str; 43] = [
     "servers",
@@ -81,7 +81,7 @@ pub const CALLS: [&str; 43] = [
     "control_toggle",
 ];
 /// Остальные вызовы (не поместились в массив выше).
-const MORE_CALLS: [&str; 3] = ["control_slide", "media", "launch"];
+const MORE_CALLS: [&str; 7] = ["control_slide", "media", "launch", "disk", "health", "updates", "unit_restart"];
 
 /// После этих вызовов окно, открытое из поднятого стола, не должно остаться под ним.
 pub const LOWERING: [&str; 7] = ["project_open", "ask", "server_connect", "tunnel_terminal", "invoice_open", "monitor", "launch"];
@@ -349,6 +349,10 @@ impl System {
         let done = Ok(Value::Null);
         let value = match method {
             "processes" => self.processes(),
+            "disk" => Ok(crate::disk::report(&self.home)),
+            "health" => Ok(crate::health::report()),
+            "updates" => Ok(crate::health::updates()),
+            "unit_restart" => crate::health::restart_user_unit(&s("name")?).map(|_| Value::Null).map_err(Problem),
             "end_process" => self.end_process(&s("name")?),
             "monitor" => {
                 let program = if proc::which("btop").is_some() { "btop" } else { "htop" };

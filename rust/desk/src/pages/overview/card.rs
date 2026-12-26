@@ -230,54 +230,44 @@ pub(super) fn add_card(cv: &Rc<Cv>, fixed: &Fixed, spec: &Spec) {
     wire_resize(&ctx, &g);
 }
 
-/// Перенос за заголовок: карточка плавно догоняет цель, а не прыгает, когда отпускает препятствие.
+/// Перенос за заголовок: карточка идёт за курсором сразу, но не налезает на соседей и не торчит из зоны.
 fn wire_move(ctx: &Ctx, head: &GBox) {
     let start = Rc::new(Cell::new([0, 0]));
-    let goal = Rc::new(Cell::new([0, 0]));
-    let tick: Rc<RefCell<Option<gtk4::TickCallbackId>>> = Rc::new(RefCell::new(None));
     let (begin, update, end) = (ctx.clone(), ctx.clone(), ctx.clone());
-    let (s1, g1, t1) = (start.clone(), goal.clone(), tick.clone());
-    let (s2, g2) = (start, goal.clone());
+    let (s1, s2) = (start.clone(), start);
     dragger(
         head,
         &ctx.fixed,
         move || {
             let b = begin.cd.b.get();
             s1.set([b[0], b[1]]);
-            g1.set([b[0], b[1]]);
             if begin.cv.upgrade().is_some() {
+                // переносимая карточка рисуется поверх остальных
                 begin.cd.w.insert_before(&begin.fixed, None::<&Widget>);
             }
-            if let Some(old) = t1.borrow_mut().take() {
-                old.remove();
-            }
-            let (c, f, g, w) = (begin.cd.clone(), begin.fixed.clone(), g1.clone(), begin.cv.clone());
-            *t1.borrow_mut() = Some(begin.cd.w.add_tick_callback(move |_, _| {
-                ease_toward(&c, &f, g.get(), &w);
-                glib::ControlFlow::Continue
-            }));
         },
         move |dx, dy| {
             let Some(cv) = update.cv.upgrade() else { return };
             let b = update.cd.b.get();
-            let others = cv.others(&update.cd.id);
-            let ok = |p: [i32; 2]| !others.iter().any(|o| near(&[p[0], p[1], b[2], b[3]], o));
             let s = s2.get();
             let right = (cv.width - 16 - b[2]).max(0);
             let low = (view_top(&update.fixed) + cv.height - 16 - b[3]).max(s[1]).max(0);
-            g2.set(slide(&ok, [b[0], b[1]], [(s[0] + dx as i32).clamp(0, right), (s[1] + dy as i32).clamp(0, low)]));
+            let mut target = [(s[0] + dx as i32).clamp(0, right), (s[1] + dy as i32).clamp(0, low)];
+            // карточка, чей центр над зоной, лежит в ней целиком: за край зоны не торчит
+            if let Some(z) = cv.zone_at(&[target[0], target[1], b[2], b[3]]) {
+                target = keep_inside(&z.b.get(), [b[2], b[3]], target, ZONE_HEAD);
+            }
+            let others = cv.others(&update.cd.id);
+            let ok = |p: [i32; 2]| !others.iter().any(|o| near(&[p[0], p[1], b[2], b[3]], o));
+            let to = slide(&ok, [b[0], b[1]], target);
+            if to != [b[0], b[1]] {
+                update.cd.b.set([to[0], to[1], b[2], b[3]]);
+                update.fixed.move_(&update.cd.w, to[0] as f64, to[1] as f64);
+                cv.mark_zone(Some(update.cd.b.get()));
+            }
         },
         move |moved| {
-            if let Some(t) = tick.borrow_mut().take() {
-                t.remove();
-            }
             let Some(cv) = end.cv.upgrade() else { return };
-            // в конце карточка встаёт ровно в цель
-            let (b, to) = (end.cd.b.get(), goal.get());
-            if moved && [b[0], b[1]] != to {
-                end.cd.b.set([to[0], to[1], b[2], b[3]]);
-                end.fixed.move_(&end.cd.w, to[0] as f64, to[1] as f64);
-            }
             cv.mark_zone(None);
             if moved {
                 finish(&cv, &end);
@@ -286,21 +276,7 @@ fn wire_move(ctx: &Ctx, head: &GBox) {
     );
 }
 
-/// Шаг к цели: за кадр проходится около половины оставшегося пути, у цели — сразу в неё.
-fn ease_toward(c: &Rc<Cd>, fixed: &Fixed, to: [i32; 2], cv: &Weak<Cv>) {
-    let b = c.b.get();
-    let ease = |d: i32| if d.abs() <= 2 { d } else { (d as f64 * 0.45).round() as i32 };
-    let (nx, ny) = (b[0] + ease(to[0] - b[0]), b[1] + ease(to[1] - b[1]));
-    if [nx, ny] != [b[0], b[1]] {
-        c.b.set([nx, ny, b[2], b[3]]);
-        fixed.move_(&c.w, nx as f64, ny as f64);
-        if let Some(cv) = cv.upgrade() {
-            cv.mark_zone(Some(c.b.get()));
-        }
-    }
-}
-
-/// Растяжение за уголок.
+/// Растяжение карточки за уголок.
 fn wire_resize(ctx: &Ctx, grip: &gtk4::Label) {
     let size0 = Rc::new(Cell::new([0, 0]));
     let (begin, update, end) = (ctx.clone(), ctx.clone(), ctx.clone());
@@ -316,11 +292,17 @@ fn wire_resize(ctx: &Ctx, grip: &gtk4::Label) {
         move |dx, dy| {
             let Some(cv) = update.cv.upgrade() else { return };
             let b = update.cd.b.get();
+            let home = cv.zone_at(&b).map(|z| z.b.get());
             let others = cv.others(&update.cd.id);
             let ok = |p: [i32; 2]| !others.iter().any(|o| near(&[b[0], b[1], p[0], p[1]], o));
             let s = s2.get();
-            let room = (cv.width - 16 - b[0]).max(180);
-            let p = slide(&ok, [b[2], b[3]], [(s[0] + dx as i32).clamp(180, room), (s[1] + dy as i32).max(100)]);
+            let room = home.map_or(cv.width - 16, |z| z[0] + z[2] - GAP) - b[0];
+            let low = home.map_or(i32::MAX, |z| z[1] + z[3] - GAP - b[1]);
+            let p = slide(
+                &ok,
+                [b[2], b[3]],
+                [(s[0] + dx as i32).clamp(180.min(room.max(1)), room.max(180)), (s[1] + dy as i32).clamp(100.min(low.max(1)), low.max(100))],
+            );
             update.cd.b.set([b[0], b[1], p[0], p[1]]);
             update.cd.w.set_size_request(p[0], p[1]);
         },
@@ -333,7 +315,7 @@ fn wire_resize(ctx: &Ctx, grip: &gtk4::Label) {
     );
 }
 
-/// Конец переноса или растяжения: записать место и пересчитать зоны и размер холста.
+/// Конец переноса или растяжения: записать место и пересчитать числа в зонах и размер холста.
 fn finish(cv: &Rc<Cv>, ctx: &Ctx) {
     save_place(&ctx.app, &ctx.cd.id, Some(ctx.cd.b.get()));
     cv.recount();

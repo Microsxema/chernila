@@ -199,8 +199,13 @@ pub(super) fn lookup_h(kind: &str) -> i32 {
 
 /// Лежит ли центр рамки внутри зоны: так определяется, что карточка «в зоне».
 pub(super) fn in_zone_box(z: &ZoneD, b: &B) -> bool {
+    centre_in(&z.b, b)
+}
+
+/// Центр рамки `b` лежит строго внутри рамки `zone`.
+pub(super) fn centre_in(zone: &B, b: &B) -> bool {
     let (x, y) = (b[0] as f64 + b[2] as f64 / 2.0, b[1] as f64 + b[3] as f64 / 2.0);
-    x > z.b[0] as f64 && x < (z.b[0] + z.b[2]) as f64 && y > z.b[1] as f64 && y < (z.b[1] + z.b[3]) as f64
+    x > zone[0] as f64 && x < (zone[0] + zone[2]) as f64 && y > zone[1] as f64 && y < (zone[1] + zone[3]) as f64
 }
 
 /// Новые и нерасставленные карточки не ложатся поверх тех, что человек уже поставил сам.

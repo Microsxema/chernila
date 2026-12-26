@@ -10,12 +10,14 @@ use serde_json::{json, Value};
 use super::common::{live, run_plain};
 use crate::app::{button, column, label, row, text_of, App};
 
-/// Страница «Система»: слева процессы и нагрузка, справа переключатели, ползунки, плеер и быстрый запуск.
+/// Страница «Система»: слева процессы и нагрузка, в середине переключатели, ползунки, плеер и быстрый запуск, справа диск и кэши.
 pub fn page(app: &Rc<App>) -> Widget {
     let two = gtk4::Box::new(gtk4::Orientation::Horizontal, 16);
     two.set_homogeneous(true);
     two.append(&live(app, "processes", "processes", 3, processes));
-    two.append(&live(app, "controls", "controls", 3, controls));
+    two.append(&live(app, "controls", "controls", 3, middle));
+    super::health::keep(app, &two);
+    two.append(&super::disk::view(app));
     two.upcast()
 }
 
@@ -30,7 +32,7 @@ pub(super) fn size(v: f64) -> String {
 }
 
 /// Полоса нагрузки с названием и значением.
-fn meter(name: &str, share: f64, text: &str) -> gtk4::Box {
+pub(super) fn meter(name: &str, share: f64, text: &str) -> gtk4::Box {
     let b = column(2);
     let r = row(8);
     let n = label(name);
@@ -125,6 +127,14 @@ fn processes(app: &Rc<App>, data: &Value) -> Widget {
 }
 
 /// Переключатели (Wi-Fi, Bluetooth и другие), ползунки звука и яркости, управление плеером и кнопки быстрого запуска.
+/// Средняя колонка: переключатели и ползунки, под ними нагрузка, питание, службы и обновления.
+fn middle(app: &Rc<App>, data: &Value) -> Widget {
+    let all = column(10);
+    all.append(&controls(app, data));
+    all.append(&super::health::blocks(app));
+    all.upcast()
+}
+
 fn controls(app: &Rc<App>, data: &Value) -> Widget {
     let block = column(8);
     block.add_css_class("block");

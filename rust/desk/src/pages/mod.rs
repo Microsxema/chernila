@@ -9,6 +9,8 @@ use crate::app::{label, App};
 
 mod common;
 mod debts;
+mod disk;
+mod health;
 mod notes;
 pub(crate) mod overview;
 mod projects;

@@ -1,6 +1,9 @@
 //! «Рабочий стол» на GTK4: окно под окнами. Данные и логика — в chernila-core.
 mod app;
 mod extras;
+mod highlight;
+mod loadstat;
+mod math;
 mod md;
 mod media;
 mod pages;
@@ -120,6 +123,7 @@ fn build(app: &Application, window_mode: bool) {
     win.add_controller(drop);
     extras::start(&desk);
     procstat::start();
+    loadstat::start();
 
     if !window_mode {
         watch_signals(desk.clone());

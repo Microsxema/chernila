@@ -6,7 +6,9 @@
 pub mod api;
 pub mod config;
 pub mod controls;
+pub mod disk;
 pub mod files;
+pub mod health;
 pub mod journal;
 pub mod proc;
 pub mod processes;

@@ -66,9 +66,12 @@ impl Lay {
         }
     }
 
-    /// Поставленные человеком карточки, чей центр лежит в зоне.
+    /// Карточки зоны: у развёрнутой — поставленные человеком, чей центр лежит в ней; у свёрнутой — только записанные в её составе (остальные на холсте видны и ей не принадлежат).
     fn members_of(&self, zi: usize) -> Vec<usize> {
-        (0..self.specs.len()).filter(|&i| self.saved_at(i) && in_zone_box(&self.zones[zi], &self.specs[i].b)).collect()
+        let z = &self.zones[zi];
+        (0..self.specs.len())
+            .filter(|&i| self.saved_at(i) && if z.folded { z.members.contains(&self.specs[i].id) } else { in_zone_box(z, &self.specs[i].b) })
+            .collect()
     }
 }
 
@@ -93,7 +96,7 @@ pub(super) fn plan(lay: &mut Lay, width: i32) -> Moves {
     let width = width.max(720);
     let mut moves = Moves::default();
     let kept = settle_free(lay, width, &mut moves);
-    let mut order: Vec<usize> = (0..lay.zones.len()).filter(|&i| !lay.zones[i].folded).collect();
+    let mut order: Vec<usize> = (0..lay.zones.len()).collect();
     order.sort_by_key(|&i| lay.zones[i].b[1]);
     let mut zone_rects: Vec<B> = Vec::new();
     for zi in order {
@@ -105,7 +108,11 @@ pub(super) fn plan(lay: &mut Lay, width: i32) -> Moves {
 /// Карточки вне зон: влезают в ширину, не налезают друг на друга. Возвращает занятые ими места.
 fn settle_free(lay: &mut Lay, width: i32, moves: &mut Moves) -> Vec<B> {
     let mut free: Vec<usize> = (0..lay.specs.len())
-        .filter(|&i| lay.saved.get(&lay.specs[i].id) != Some(&None) && !lay.zones.iter().any(|z| !z.folded && in_zone_box(z, &lay.specs[i].b)))
+        .filter(|&i| {
+            let id = &lay.specs[i].id;
+            // карточки свёрнутых зон скрыты: на холсте их нет, и мешать другим они не могут
+            lay.saved.get(id) != Some(&None) && !lay.zones.iter().any(|z| if z.folded { z.members.contains(id) } else { in_zone_box(z, &lay.specs[i].b) })
+        })
         .collect();
     free.sort_by_key(|&i| std::cmp::Reverse(lay.specs[i].b[2] * lay.specs[i].b[3]));
     let mut kept: Vec<B> = Vec::new();
@@ -128,10 +135,16 @@ fn settle_free(lay: &mut Lay, width: i32, moves: &mut Moves) -> Vec<B> {
 /// Привести в порядок зону: втянуть своих внутрь, сложить столбиком под заголовком, отодвинуть от посторонних карточек.
 fn settle_zone(lay: &mut Lay, zi: usize, width: i32, kept: &[B], zone_rects: &mut Vec<B>, moves: &mut Moves) {
     let members = lay.members_of(zi);
+    // свёрнутая зона занимает только полосу шапки, а её карточки скрыты: внутри них ничего не раскладывается
+    let folded = lay.zones[zi].folded;
     pull_inside(lay, zi, &members, width, moves);
-    stack_members(lay, zi, &members, moves);
-    clear_of_blockers(lay, zi, &members, kept, zone_rects, moves);
-    zone_rects.push(lay.zones[zi].b);
+    if !folded {
+        stack_members(lay, zi, &members, moves);
+    }
+    let height = if folded { ZONE_HEAD } else { lay.zones[zi].b[3] };
+    clear_of_blockers(lay, zi, &members, height, kept, zone_rects, moves);
+    let [x, y, w, _] = lay.zones[zi].b;
+    zone_rects.push([x, y, w, height]);
 }
 
 /// Зона не уходит за правый край окна: вместе с карточками возвращается внутрь.
@@ -149,7 +162,7 @@ fn pull_inside(lay: &mut Lay, zi: usize, members: &[usize], width: i32, moves: &
     }
 }
 
-/// Внутри зоны карточки тоже не налезают друг на друга, не лезут на шапку и не выходят за её ширину; зона растёт под них.
+/// Внутри зоны карточки не налезают друг на друга и не лезут на шапку; зона растёт под них, если иначе не помещаются.
 fn stack_members(lay: &mut Lay, zi: usize, members: &[usize], moves: &mut Moves) {
     let [zx, zy, zw, zh] = lay.zones[zi].b;
     let mut grown = zh;
@@ -170,9 +183,9 @@ fn stack_members(lay: &mut Lay, zi: usize, members: &[usize], moves: &mut Moves)
     lay.move_zone(zi, [zx, zy, zw, grown], moves);
 }
 
-/// Если на зону налезли чужие карточки или другая зона, она вместе со своими карточками уезжает вниз.
-fn clear_of_blockers(lay: &mut Lay, zi: usize, members: &[usize], kept: &[B], zone_rects: &[B], moves: &mut Moves) {
-    let [zx, zy, zw, zh] = lay.zones[zi].b;
+/// Если на зону (высотой `zh` на холсте) налезли чужие карточки или другая зона, она вместе со своими карточками уезжает вниз.
+fn clear_of_blockers(lay: &mut Lay, zi: usize, members: &[usize], zh: i32, kept: &[B], zone_rects: &[B], moves: &mut Moves) {
+    let [zx, zy, zw, _] = lay.zones[zi].b;
     let member_boxes: Vec<B> = members.iter().map(|&i| lay.specs[i].b).collect();
     let mut shift = 0;
     for _ in 0..30 {
@@ -186,7 +199,8 @@ fn clear_of_blockers(lay: &mut Lay, zi: usize, members: &[usize], kept: &[B], zo
     if shift == 0 {
         return;
     }
-    lay.move_zone(zi, [zx, zy + shift, zw, zh], moves);
+    let full = lay.zones[zi].b[3];
+    lay.move_zone(zi, [zx, zy + shift, zw, full], moves);
     for &m in members {
         let b = lay.specs[m].b;
         lay.move_card(m, [b[0], b[1] + shift, b[2], b[3]], moves);
@@ -249,6 +263,40 @@ mod tests {
         plan(&mut l, 1600);
         assert!(l.zones[0].b[1] >= 16 + 300 + GAP, "зона не уехала из-под карточки: {:?}", l.zones[0].b);
         assert!(l.specs[1].b[1] >= l.zones[0].b[1], "карточка зоны осталась на месте, зона уехала без неё");
+    }
+
+    #[test]
+    fn folded_zone_below_an_unfolded_one_is_pushed_down() {
+        let mut folded = zone("f", [16, 400, 300, 200]);
+        folded.folded = true;
+        let mut l = lay(vec![spec("a", [30, 300, 200, 100])], vec![zone("z", [16, 250, 300, 300]), folded]);
+        plan(&mut l, 1600);
+        assert!(l.zones[1].b[1] >= 250 + 300 + GAP, "свёрнутая зона осталась под развёрнутой: {:?}", l.zones[1].b);
+        assert_eq!(l.zones[1].b[3], 200, "полная высота свёрнутой зоны сохраняется");
+    }
+
+    #[test]
+    fn folded_zone_under_free_cards_is_moved_below_them() {
+        // как в жизни: свёрнутая зона высотой 100 и три карточки, чьи центры в неё не попадают
+        let mut folded = zone("f", [20, 525, 935, 100]);
+        folded.folded = true;
+        let cards = vec![spec("a", [35, 510, 194, 204]), spec("b", [243, 510, 292, 180]), spec("c", [549, 510, 300, 180])];
+        let mut l = lay(cards, vec![folded]);
+        plan(&mut l, 1600);
+        assert!(l.zones[0].b[1] >= 510 + 204 + GAP, "зона осталась под карточками: {:?}", l.zones[0].b);
+    }
+
+    #[test]
+    fn hidden_cards_of_a_folded_zone_do_not_hold_back_the_next_zone() {
+        // две свёрнутые зоны подряд: скрытые карточки верхней не должны отодвигать нижнюю
+        let mut top = zone("t", [16, 250, 946, 154]);
+        top.folded = true;
+        top.members = vec!["a".into()];
+        let mut next = zone("n", [16, 302, 900, 200]);
+        next.folded = true;
+        let mut l = lay(vec![spec("a", [30, 300, 200, 100])], vec![top, next]);
+        plan(&mut l, 1600);
+        assert_eq!(l.zones[1].b[1], 302, "нижняя зона уехала из-за скрытой карточки");
     }
 
     #[test]

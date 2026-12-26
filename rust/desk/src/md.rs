@@ -7,7 +7,7 @@ use gtk4::{glib, Align, Box as GBox, Grid, Label};
 use regex::Regex;
 
 use crate::app::{column, label, row, App};
-use crate::media;
+use crate::{highlight, math, media};
 
 /// Экранировать текст для разметки Pango.
 fn esc(text: &str) -> String {
@@ -16,7 +16,7 @@ fn esc(text: &str) -> String {
 
 /// Строка → разметка Pango и имена картинок из неё.
 fn inline(text: &str) -> (String, Vec<String>) {
-    let re = Regex::new(r"!\[([^\]]*)\]\((img/[\w.-]+)\)|\[\[([^\]]+)\]\]|\[([^\]]+)\]\((https?://[^\s)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*|(https?://[^\s<>()]+)")
+    let re = Regex::new(r"!\[([^\]]*)\]\((img/[\w.-]+)\)|\[\[([^\]]+)\]\]|\[([^\]]+)\]\((https?://[^\s)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*|(https?://[^\s<>()]+)|\$([^\s$](?:[^$\n]*[^\s$])?)\$")
         .unwrap();
     let (mut out, mut images, mut last) = (String::new(), Vec::new(), 0);
     for m in re.captures_iter(text) {
@@ -34,11 +34,19 @@ fn inline(text: &str) -> (String, Vec<String>) {
             out.push_str(&format!("<b>{}</b>", esc(b.as_str())));
         } else if let Some(u) = m.get(8) {
             out.push_str(&format!("<a href=\"{}\">{}</a>", esc(u.as_str()), esc(u.as_str())));
+        } else if let Some(f) = m.get(9) {
+            out.push_str(&format!("<span font_family=\"monospace\" foreground=\"#4385be\">{}</span>", esc(&math::to_text(f.as_str()))));
         }
         last = whole.end();
     }
     out.push_str(&esc(&text[last..]));
     (out, images)
+}
+
+/// Горизонтальная линия: три и больше одинаковых «-», «*» или «_», можно через пробелы.
+fn is_rule(line: &str) -> bool {
+    let marks: Vec<char> = line.chars().filter(|c| !c.is_whitespace()).collect();
+    marks.len() >= 3 && line.len() - line.trim_start().len() < 4 && ['-', '*', '_'].iter().any(|&m| marks.iter().all(|&c| c == m))
 }
 
 /// Выделяемая подпись с разметкой.
@@ -109,16 +117,43 @@ pub fn render(app: &Rc<App>, text: &str, on_check: Option<Rc<dyn Fn(usize)>>, ma
                 rows.iter().filter(|r| !sep.is_match(r)).map(|r| r.trim().trim_matches('|').split('|').map(|c| inline(c.trim()).0).collect()).collect();
             root.append(&table(app, &cells));
         } else if line.starts_with("```") {
+            let lang = line.trim_start_matches('`').trim().to_string();
             let mut code = Vec::new();
             i += 1;
             while i < lines.len() && !lines[i].starts_with("```") {
                 code.push(lines[i]);
                 i += 1;
             }
-            let l = label(&code.join("\n"));
+            let code = code.join("\n");
+            let l = label("");
+            match highlight::markup(&lang, &code) {
+                Some(markup) => l.set_markup(&markup),
+                None => l.set_text(&code),
+            }
             l.add_css_class("md-code");
             l.set_selectable(true);
+            l.set_xalign(0.0);
             root.append(&l);
+        } else if line.trim().starts_with("$$") {
+            // формула на отдельных строках: от «$$» до «$$»
+            let first = line.trim().trim_start_matches('$');
+            let mut body = vec![first.to_string()];
+            while !body.last().is_some_and(|l| l.trim_end().ends_with("$$")) && i + 1 < lines.len() {
+                i += 1;
+                body.push(lines[i].trim().to_string());
+            }
+            let tex = body.join(" ");
+            let tex = tex.trim().trim_end_matches('$');
+            let l = label("");
+            l.set_markup(&format!("<span font_family=\"monospace\">{}</span>", esc(&math::to_text(tex))));
+            l.add_css_class("md-math");
+            l.set_selectable(true);
+            l.set_xalign(0.0);
+            root.append(&l);
+        } else if is_rule(line) {
+            let rule = gtk4::Separator::new(gtk4::Orientation::Horizontal);
+            rule.add_css_class("md-rule");
+            root.append(&rule);
         } else if let Some(m) = list_re.captures(line) {
             let item = row(6);
             item.set_margin_start((m[1].len() * 8) as i32);
@@ -178,4 +213,27 @@ fn table(app: &Rc<App>, rows: &[Vec<String>]) -> Grid {
         }
     }
     grid
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn horizontal_rules_are_three_or_more_of_one_mark() {
+        for l in ["---", "***", "___", "- - -", "-----", "  ***"] {
+            assert!(is_rule(l), "{l}");
+        }
+        for l in ["--", "-*-", "- пункт", "    ---", "a---"] {
+            assert!(!is_rule(l), "{l}");
+        }
+    }
+
+    #[test]
+    fn inline_formulas_turn_into_text_but_prices_stay() {
+        let (m, _) = inline("Формула $E = mc^2$ и всё");
+        assert!(m.contains("mc²"), "{m}");
+        let (m, _) = inline("Цена 5$ и 10$ вместе");
+        assert!(!m.contains("<span"), "{m}");
+    }
 }
