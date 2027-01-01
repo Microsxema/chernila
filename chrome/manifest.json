@@ -1,0 +1,85 @@
+{
+  "manifest_version": 3,
+  "name": "chernila",
+  "version": "1.1",
+  "description": "Тёмная тема на палитре Flexoki",
+  "theme": {
+    "colors": {
+      "frame": [
+        28,
+        27,
+        26
+      ],
+      "frame_inactive": [
+        28,
+        27,
+        26
+      ],
+      "frame_incognito": [
+        28,
+        27,
+        26
+      ],
+      "toolbar": [
+        40,
+        39,
+        38
+      ],
+      "tab_text": [
+        206,
+        205,
+        195
+      ],
+      "tab_background_text": [
+        135,
+        133,
+        128
+      ],
+      "bookmark_text": [
+        206,
+        205,
+        195
+      ],
+      "toolbar_text": [
+        206,
+        205,
+        195
+      ],
+      "toolbar_button_icon": [
+        206,
+        205,
+        195
+      ],
+      "omnibox_background": [
+        28,
+        27,
+        26
+      ],
+      "omnibox_text": [
+        206,
+        205,
+        195
+      ],
+      "ntp_background": [
+        28,
+        27,
+        26
+      ],
+      "ntp_text": [
+        206,
+        205,
+        195
+      ],
+      "ntp_link": [
+        206,
+        205,
+        195
+      ],
+      "background_tab": [
+        28,
+        27,
+        26
+      ]
+    }
+  }
+}

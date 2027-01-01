@@ -1,0 +1,15 @@
+{
+  "name": "chernila-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chernila local workspace — Flexoki UI prototype",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node build.mjs && node tests/model.cjs && node --test tests/*.test.mjs",
+    "build": "node build.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

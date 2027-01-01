@@ -1,0 +1,1692 @@
+window.desk {
+  background: #1c1b1a;
+  color: #cecdc3;
+  font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace;
+  font-size: 14px;
+}
+.side {
+  min-width: 238px;
+  background: #141413;
+  border-radius: 12px;
+  padding: 16px;
+}
+.time {
+  font-size: 62px;
+  color: #fffcf0;
+}
+.date,
+.muted {
+  color: #878580;
+}
+.date {
+  padding: 0 2px;
+}
+.head4 {
+  color: #878580;
+  font-size: 11px;
+  letter-spacing: 1px;
+  margin: 22px 10px 8px 10px;
+}
+.block > .head4 {
+  margin-left: 0;
+  margin-right: 0;
+}
+.block > .head4:first-child {
+  margin-top: -3px;
+}
+.dot {
+  border-radius: 3px;
+  min-width: 10px;
+  min-height: 10px;
+}
+.count {
+  color: #878580;
+}
+window.desk button,
+window.desk button:backdrop {
+  background: none;
+  background-image: none;
+  text-shadow: none;
+  -gtk-icon-shadow: none;
+  border: none;
+  box-shadow: none;
+  border-radius: 8px;
+  padding: 7px 10px;
+  color: #cecdc3;
+  min-height: 0;
+  min-width: 0;
+  outline: none;
+}
+window.desk button:hover,
+window.desk button:hover:backdrop {
+  background: #343331;
+  background-image: none;
+}
+window.desk button.on,
+window.desk button.on:backdrop {
+  background: #282726;
+  color: #fffcf0;
+}
+window.desk .side button.space.on,
+window.desk .side button.space.on:backdrop {
+  border-left: 3px solid #da702c;
+  border-radius: 8px;
+}
+window.desk .side button.space,
+window.desk .side button.space:backdrop {
+  border-left: 3px solid transparent;
+}
+window.desk button.faint,
+window.desk button.faint:backdrop {
+  color: #878580;
+}
+window.desk button.main,
+window.desk button.main:backdrop {
+  background: #da702c;
+  color: #1c1b1a;
+  font-weight: 700;
+}
+window.desk button.main:hover,
+window.desk button.main:hover:backdrop {
+  background: #e2854a;
+}
+window.desk button.soft,
+window.desk button.soft:backdrop {
+  background: #282726;
+}
+window.desk button.soft:hover,
+window.desk button.soft:hover:backdrop {
+  background: #343331;
+}
+window.desk button.chip,
+.chip,
+window.desk button.chip,
+.chip:backdrop {
+  background: #282726;
+  color: #da702c;
+  border-radius: 6px;
+  padding: 1px 8px;
+  font-size: 12px;
+}
+.title {
+  font-size: 28px;
+  color: #fffcf0;
+}
+window.desk .urgent {
+  background: #282726;
+  border-left: 3px solid #d0a215;
+  border-radius: 6px;
+  padding: 8px 14px;
+}
+window.desk .urgent.late {
+  border-left-color: #d14d41;
+}
+.tabs {
+  border-bottom: 1px solid #343331;
+}
+window.desk .tabs button,
+window.desk .tabs button:backdrop {
+  border-radius: 0;
+  color: #878580;
+  padding: 6px 0;
+  margin-right: 28px;
+  border-bottom: 3px solid transparent;
+}
+window.desk .tabs button:hover,
+window.desk .tabs button:hover:backdrop {
+  background: none;
+  background-image: none;
+  color: #cecdc3;
+}
+window.desk .tabs button.on,
+window.desk .tabs button.on:backdrop {
+  color: #fffcf0;
+  font-weight: 700;
+  border-bottom-color: #da702c;
+  background: none;
+  background-image: none;
+}
+entry,
+textview,
+textview text {
+  background: #282726;
+  color: #cecdc3;
+  border-radius: 8px;
+  caret-color: #da702c;
+}
+entry {
+  padding: 13px 18px;
+  min-height: 0;
+  border: none;
+  box-shadow: none;
+  outline: none;
+}
+entry:focus {
+  box-shadow: 0 0 0 1px #da702c;
+}
+.modal-box entry {
+  background: #343331;
+  padding: 9px 12px;
+}
+.page {
+  background: transparent;
+}
+window.desk .board-bar button,
+window.desk .board-bar button:backdrop {
+  padding: 6px 12px;
+}
+.column {
+  background: #141413;
+  border-radius: 12px;
+  padding: 12px;
+}
+.column.over {
+  box-shadow: inset 0 0 0 2px #da702c;
+}
+.column.editing {
+  box-shadow: inset 0 0 0 1px #343331;
+}
+.column-head {
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid #282726;
+}
+entry.column-name {
+  background: transparent;
+  box-shadow: none;
+  border: none;
+  padding: 3px 6px;
+  min-height: 0;
+  font-size: 13px;
+  color: #cecdc3;
+}
+entry.column-name:hover {
+  background: #1c1b1a;
+}
+entry.column-name:focus {
+  background: #282726;
+  color: #fffcf0;
+}
+window.desk button.cardbtn.danger,
+window.desk button.cardbtn.danger:backdrop {
+  color: #d14d41;
+}
+.column-title {
+  color: #878580;
+  font-size: 11px;
+  letter-spacing: 1px;
+  margin: 2px 4px 10px 4px;
+}
+.task {
+  background: #282726;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+.task:hover {
+  background: #2d2c2a;
+}
+.task-title {
+  color: #fffcf0;
+}
+.done .task-title {
+  color: #878580;
+}
+.task-small {
+  color: #878580;
+  font-size: 13px;
+}
+.task-small.hot {
+  color: #da702c;
+}
+.scrim {
+  background: rgba(0, 0, 0, 0.62);
+}
+.modal-box {
+  background: #282726;
+  border-radius: 14px;
+  border-left: 4px solid #da702c;
+  padding: 20px;
+}
+.field-label {
+  color: #878580;
+  font-size: 12px;
+}
+.toast {
+  background: #282726;
+  border-left: 4px solid #879a39;
+  border-radius: 8px;
+  padding: 12px 18px;
+  box-shadow: 5px 7px 0 #0a0909;
+}
+.toast.bad {
+  border-left-color: #d14d41;
+}
+.quiet {
+  background: #1c1b1a;
+}
+.quiet-time {
+  font-size: 180px;
+  color: #fffcf0;
+}
+scrolledwindow,
+viewport {
+  background: transparent;
+}
+.panel-box {
+  background: #141413;
+  border-radius: 12px;
+  padding: 12px;
+}
+window.desk button.note-item,
+window.desk button.note-item:backdrop {
+  border-left: 3px solid transparent;
+  border-radius: 8px;
+}
+window.desk button.note-item.on,
+window.desk button.note-item.on:backdrop {
+  background: #282726;
+  color: #fffcf0;
+  border-left-color: #da702c;
+}
+.md-math {
+  background: #100f0f;
+  color: #cecdc3;
+  border-radius: 8px;
+  padding: 10px 16px;
+}
+.md-quote {
+  border-left: 3px solid #da702c;
+  padding: 2px 0 2px 14px;
+  margin: 2px 0;
+}
+.md-details > title {
+  color: #cecdc3;
+}
+.md-table .md-rule {
+  margin: 2px 0;
+}
+.md-rule {
+  min-height: 1px;
+  margin: 10px 0;
+  background: #343331;
+}
+.md-code {
+  background: #100f0f;
+  color: #879a39;
+  border-radius: 8px;
+  padding: 12px 16px;
+  font-family: monospace;
+}
+.drop {
+  border: 2px dashed #343331;
+  border-radius: 12px;
+  padding: 14px;
+  color: #878580;
+}
+.cover {
+  background: #141413;
+  border-radius: 14px;
+  padding: 10px;
+}
+.cover-nintendo {
+  background: #a3362c;
+}
+.cover .band {
+  color: #fffcf0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  padding-bottom: 8px;
+}
+.pic {
+  background: linear-gradient(135deg, #3a3937, #1c1b1a);
+  border-radius: 10px;
+}
+.pic-nintendo {
+  background: linear-gradient(135deg, #a3362c, #3a1310);
+  border-radius: 4px;
+}
+.pic-game {
+  background: linear-gradient(135deg, #35618a, #101c2c);
+}
+.pic-letter {
+  font-size: 64px;
+  color: #878580;
+}
+.cover-title {
+  color: #fffcf0;
+}
+.cover-nintendo .cover-title,
+.cover-nintendo .price,
+.cover-nintendo .muted {
+  color: #fffcf0;
+}
+.price {
+  color: #da702c;
+}
+textview {
+  padding: 4px;
+}
+.block {
+  background: #141413;
+  border-radius: 12px;
+  padding: 14px;
+}
+.line {
+  background: #282726;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.line-title {
+  color: #fffcf0;
+  font-weight: 500;
+}
+.late-text {
+  color: #d14d41;
+}
+.on-state {
+  color: #879a39;
+}
+.wait-state {
+  color: #d0a215;
+}
+.error-state {
+  color: #d14d41;
+}
+.off-state {
+  color: #878580;
+}
+.sum {
+  background: #282726;
+  border: 1px solid #403e3c;
+  border-radius: 6px;
+  padding: 16px 18px;
+}
+.sum-value {
+  font-size: 22px;
+  color: #fffcf0;
+}
+progressbar.meter trough {
+  min-height: 3px;
+  background: #343331;
+  border-radius: 2px;
+}
+progressbar.meter progress {
+  min-height: 3px;
+  background: #da702c;
+  border-radius: 2px;
+}
+.dform {
+  background: #141413;
+  border-radius: 8px;
+  padding: 10px;
+}
+window.desk button.tab,
+window.desk button.tab:backdrop {
+  color: #878580;
+  padding: 2px 8px;
+}
+window.desk button.tab.on,
+window.desk button.tab.on:backdrop,
+window.desk button.tab:hover {
+  background: #343331;
+  color: #fffcf0;
+}
+.line entry,
+.block entry,
+.dform entry {
+  background: #343331;
+  padding: 8px 12px;
+}
+dropdown,
+dropdown button {
+  background: #343331;
+  color: #cecdc3;
+  border-radius: 8px;
+  box-shadow: none;
+}
+switch {
+  background: #343331;
+  border-radius: 12px;
+}
+switch:checked {
+  background: #da702c;
+}
+switch slider {
+  background: #cecdc3;
+  border-radius: 10px;
+}
+.line.proc {
+  padding: 3px 8px 3px 12px;
+  min-height: 30px;
+  border-radius: 8px;
+}
+window.desk button.mini,
+window.desk button.mini:backdrop {
+  padding: 1px 8px;
+}
+window.desk entry.finder,
+window.desk entry.finder:backdrop {
+  font-size: 16px;
+  padding: 12px 16px;
+  background: #282726;
+  border-radius: 10px;
+}
+window.desk button.hit,
+window.desk button.hit:backdrop {
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+window.desk button.hit.on,
+window.desk button.hit.on:backdrop {
+  background: #282726;
+}
+window.desk button.chip.on,
+window.desk button.chip.on:backdrop {
+  background: #da702c;
+  color: #1c1b1a;
+}
+.search button.chip,
+.search button.chip:backdrop {
+  padding: 3px 10px;
+}
+window.desk button.swatch,
+window.desk button.swatch:backdrop {
+  padding: 0 6px;
+  min-height: 30px;
+  border-radius: 8px;
+  background: transparent;
+}
+window.desk button.swatch.on,
+window.desk button.swatch.on:backdrop {
+  background: #403e3c;
+}
+.ok {
+  color: #879a39;
+}
+textview.log,
+textview.log text {
+  background: #141413;
+  color: #cecdc3;
+  font-size: 12px;
+  padding: 6px;
+}
+.canvas {
+  background: #141413;
+  border-radius: 12px;
+}
+.canvas-tools {
+  padding: 0;
+}
+.card {
+  background: #282726;
+  border-radius: 10px;
+  box-shadow: 5px 7px 0 #0a0909;
+}
+.card-head {
+  padding: 8px 8px 6px 14px;
+  color: #fffcf0;
+  font-weight: 700;
+}
+.card-body {
+  padding: 0 14px 14px 14px;
+}
+.card .task {
+  background: #343331;
+}
+.card .column {
+  padding: 6px;
+}
+window.desk button.cardbtn,
+window.desk button.cardbtn:backdrop {
+  padding: 0 7px;
+  color: #878580;
+  font-weight: 400;
+}
+window.desk button.order,
+window.desk button.order:backdrop {
+  font-size: 13px;
+  padding: 0 9px;
+  color: #b7b5ac;
+}
+window.desk button.order:disabled {
+  color: #575653;
+}
+.grip {
+  color: #878580;
+  opacity: 0.5;
+  font-size: 11px;
+  padding: 0 3px;
+}
+textview.sticker-text,
+textview.sticker-text text {
+  background: transparent;
+  padding: 0;
+}
+.zone {
+  border: 2px dashed #575653;
+  border-radius: 14px;
+  background: rgba(206, 205, 195, 0.03);
+}
+.zone.target {
+  border-style: solid;
+  border-color: #da702c;
+  background: rgba(218, 112, 44, 0.07);
+}
+.zone.folded {
+  background: rgba(206, 205, 195, 0.05);
+  border: 2px dashed #575653;
+  border-radius: 14px;
+}
+.zone.folded:hover {
+  border-color: #878580;
+}
+.zone.folded .zone-head {
+  padding: 5px 14px;
+}
+.zone.folded .chip {
+  background: #343331;
+}
+.zone-head {
+  padding: 8px 14px 2px 14px;
+}
+entry.zone-title {
+  background: transparent;
+  padding: 1px 4px;
+  font-size: 12px;
+  color: #878580;
+  min-height: 0;
+}
+entry.zone-title:focus {
+  color: #fffcf0;
+  background: #282726;
+  box-shadow: none;
+}
+levelbar.meter trough {
+  min-height: 6px;
+  background: #343331;
+  border-radius: 3px;
+}
+levelbar.meter block.filled {
+  background: #da702c;
+  border-radius: 3px;
+  min-height: 6px;
+}
+levelbar.meter block.empty {
+  background: transparent;
+  min-height: 6px;
+}
+.pin .muted {
+  font-size: 13px;
+}
+.card.c-da702c {
+  border-top: 4px solid #da702c;
+}
+.card.c-d14d41 {
+  border-top: 4px solid #d14d41;
+}
+.card.c-4385be {
+  border-top: 4px solid #4385be;
+}
+.card.c-d0a215 {
+  border-top: 4px solid #d0a215;
+}
+.card.c-879a39 {
+  border-top: 4px solid #879a39;
+}
+.card.c-8b7ec8 {
+  border-top: 4px solid #8b7ec8;
+}
+.card.c-ce5d97 {
+  border-top: 4px solid #ce5d97;
+}
+.card.c-3aa99f {
+  border-top: 4px solid #3aa99f;
+}
+.card.c-878580 {
+  border-top: 4px solid #878580;
+}
+window.desk.stream .blurable,
+window.desk.stream .card-body,
+window.desk.stream .urgent,
+window.desk.stream .modal-box,
+window.desk.stream .toast {
+  filter: blur(8px);
+}
+window.desk.stream .card-head label,
+window.desk.stream entry.zone-title {
+  filter: blur(6px);
+}
+window.desk button.armed,
+window.desk button.armed:backdrop {
+  color: #fffcf0;
+  box-shadow: inset 0 0 0 2px #da702c;
+  background: #282726;
+}
+window.desk .side button.new,
+window.desk .side button.new:backdrop {
+  color: #da702c;
+}
+window.desk button.today,
+window.desk button.today:backdrop {
+  box-shadow: inset 0 0 0 1px #da702c;
+}
+.line.fresh {
+  border-left: 3px solid #da702c;
+}
+window.desk button.tagchip,
+window.desk button.tagchip:backdrop {
+  background: none;
+  color: #da702c;
+  padding: 0 4px;
+  font-size: 13px;
+}
+window.desk button.tagchip:hover {
+  background: #343331;
+}
+
+/* тема GTK задаёт полоскам отрицательные поля — минимальная ширина уходила в минус */
+progressbar progress {
+  min-width: 2px;
+}
+scale highlight {
+  min-width: 8px;
+}
+.tight flowboxchild {
+  padding: 0;
+}
+flowboxchild {
+  padding: 0;
+}
+/* узкая полоса прокрутки без фона: не отделяет содержимое широкой серой дорожкой */
+scrolledwindow > scrollbar.vertical {
+  background: transparent;
+  min-width: 10px;
+  margin: 0;
+  padding: 0;
+}
+scrolledwindow > scrollbar.vertical > range > trough {
+  background: transparent;
+  min-width: 10px;
+  border: none;
+}
+scrolledwindow > scrollbar.vertical > range > trough > slider {
+  background: #403e3c;
+  border-radius: 4px;
+  min-width: 6px;
+  margin: 2px;
+}
+scrolledwindow > scrollbar.vertical > range > trough > slider:hover {
+  background: #575653;
+}
+scrolledwindow > scrollbar.horizontal {
+  background: transparent;
+  min-height: 10px;
+  margin: 0;
+  padding: 0;
+}
+scrolledwindow > scrollbar.horizontal > range > trough {
+  background: transparent;
+  min-height: 10px;
+  border: none;
+}
+scrolledwindow > scrollbar.horizontal > range > trough > slider {
+  background: #403e3c;
+  border-radius: 4px;
+  min-height: 6px;
+  margin: 2px;
+}
+.spark {
+  color: #da702c;
+  letter-spacing: 1px;
+}
+.modal-box.tray {
+  border-left: none;
+  padding: 22px;
+}
+.tray-title {
+  color: #fffcf0;
+  font-size: 18px;
+}
+.tray-day {
+  color: #878580;
+  font-size: 11px;
+  letter-spacing: 1px;
+  margin: 12px 2px 2px 2px;
+}
+.note-card {
+  background: #302f2d;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.note-card:hover {
+  background: #343331;
+}
+.note-chip {
+  min-width: 30px;
+  min-height: 30px;
+  border-radius: 9px;
+  font-weight: 600;
+}
+.note-chip.tone-0 {
+  background: rgba(218, 112, 44, 0.2);
+  color: #da702c;
+}
+.note-chip.tone-1 {
+  background: rgba(67, 133, 190, 0.2);
+  color: #4385be;
+}
+.note-chip.tone-2 {
+  background: rgba(135, 154, 57, 0.2);
+  color: #879a39;
+}
+.note-chip.tone-3 {
+  background: rgba(139, 126, 200, 0.2);
+  color: #8b7ec8;
+}
+.note-chip.tone-4 {
+  background: rgba(58, 169, 159, 0.2);
+  color: #3aa99f;
+}
+.note-chip.tone-5 {
+  background: rgba(206, 93, 151, 0.2);
+  color: #ce5d97;
+}
+.note-chip.critical {
+  background: rgba(209, 77, 65, 0.25);
+  color: #d14d41;
+}
+.note-app {
+  color: #878580;
+  font-size: 12px;
+}
+.note-title {
+  color: #fffcf0;
+  font-weight: 500;
+}
+.note-fresh {
+  color: #da702c;
+  font-size: 9px;
+}
+.note-count {
+  background: #403e3c;
+  color: #cecdc3;
+  border-radius: 8px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+window.desk button.note-rm,
+window.desk button.note-rm:backdrop {
+  opacity: 0;
+  padding: 0 6px;
+  min-height: 18px;
+  background: none;
+}
+.note-card:hover button.note-rm {
+  opacity: 1;
+}
+.modal-box entry.invalid {
+  box-shadow: 0 0 0 1px #d14d41;
+}
+.field-caption {
+  color: #878580;
+  font-size: 11px;
+}
+.struck {
+  text-decoration: line-through;
+  color: #6f6e69;
+}
+.block-head {
+  padding: 0 0 6px 4px;
+}
+.block-title {
+  color: #878580;
+  font-size: 11px;
+  letter-spacing: 1px;
+}
+.card-actions {
+  border-top: 1px solid #343331;
+  padding-top: 6px;
+  margin-top: 4px;
+}
+window.desk .card-actions button.tab,
+window.desk .card-actions button.tab:backdrop {
+  padding: 4px 0;
+  margin-right: 18px;
+}
+window.desk .card-actions button.tab:last-child,
+window.desk .card-actions button.tab:last-child:backdrop {
+  margin-right: 0;
+}
+window.desk .line button.soft,
+window.desk .line button.soft:backdrop {
+  background: #343331;
+}
+.line.compose {
+  border-left: 3px solid #da702c;
+  padding: 14px 16px;
+}
+.line.project-row {
+  padding: 6px 12px;
+}
+.line.debt-row {
+  padding: 11px 13px;
+}
+.debt-title {
+  color: #fffcf0;
+  font-size: 16px;
+}
+.debt-group {
+  color: #878580;
+  font-size: 11px;
+  letter-spacing: 1px;
+  margin: 4px 0 2px;
+}
+.debt-row + .debt-group {
+  margin-top: 12px;
+}
+.debt-balance {
+  color: #fffcf0;
+  font-weight: 700;
+}
+.debt-actions {
+  padding-top: 2px;
+}
+window.desk .debt-row progressbar.meter trough,
+window.desk .debt-row progressbar.meter progress {
+  border: none;
+  box-shadow: none;
+}
+window.desk .debt-actions button.debt-delete:hover,
+window.desk .debt-actions button.debt-delete:hover:backdrop {
+  color: #d14d41;
+}
+.project-name {
+  color: #fffcf0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.project-path {
+  font-size: 12px;
+}
+window.desk .project-launcher-choices check {
+  background-color: #1c1b1a;
+  background-image: none;
+  border-color: #6f6e69;
+}
+window.desk check:checked,
+window.desk check:checked:hover,
+window.desk check:checked:backdrop {
+  background-color: #879a39;
+  background-image: none;
+  -gtk-icon-source: -gtk-icontheme("object-select-symbolic");
+  border-color: #879a39;
+  color: #141413;
+}
+popover.project-actions > contents {
+  background: #282726;
+  border: 1px solid #403e3c;
+  border-radius: 8px;
+  padding: 4px;
+}
+.column-title {
+  margin: 0 4px 10px 4px;
+  color: #cecdc3;
+  font-size: 13px;
+  letter-spacing: 0;
+}
+.column-dot {
+  min-width: 8px;
+  min-height: 8px;
+  border-radius: 4px;
+}
+.column-dot.first {
+  background: #878580;
+}
+.column-dot.work {
+  background: #da702c;
+}
+.column-dot.done {
+  background: #879a39;
+}
+.task-desc {
+  color: #b7b5ac;
+  font-size: 13px;
+}
+.task-small.prio-high {
+  color: #da702c;
+}
+.task-small.prio-low {
+  color: #878580;
+}
+textview.desc-input,
+textview.desc-input text {
+  background: #282726;
+  color: #cecdc3;
+  padding: 4px 8px;
+}
+.task .task-desc,
+.task .task-small {
+  margin-top: 4px;
+}
+.modal-box button.debt-delete,
+.modal-box button.debt-delete:backdrop {
+  color: #d14d41;
+}
+.rec-row {
+  background: #282726;
+  border-radius: 10px;
+  padding: 9px 14px;
+}
+.rec-row:hover {
+  background: #2d2c2a;
+}
+.rec-head {
+  padding: 0 14px;
+}
+.code-box {
+  background: #141413;
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: #cecdc3;
+}
+window.desk button.outline,
+window.desk button.outline:backdrop {
+  background: transparent;
+  border: 1px solid #403e3c;
+  border-radius: 8px;
+  padding: 0 10px;
+  min-height: 30px;
+  color: #cecdc3;
+  font-size: 12px;
+}
+window.desk button.outline:hover {
+  background: #343331;
+  color: #fffcf0;
+}
+.check-state {
+  color: #da702c;
+}
+.status-text {
+  font-size: 11px;
+}
+.search-box {
+  border: 1px solid #403e3c;
+  border-radius: 8px;
+  padding: 0 10px;
+  min-height: 34px;
+  color: #878580;
+}
+.search-box entry,
+.search-box entry:focus {
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  outline: none;
+  color: #cecdc3;
+}
+.seg {
+  border: 1px solid #403e3c;
+  border-radius: 8px;
+}
+window.desk .seg button.seg-btn,
+window.desk .seg button.seg-btn:backdrop {
+  background: transparent;
+  border: 0;
+  border-left: 1px solid #403e3c;
+  border-radius: 0;
+  min-height: 34px;
+  padding: 0 14px;
+  color: #cecdc3;
+  font-size: 12px;
+}
+window.desk .seg button.seg-btn:first-child {
+  border-left: 0;
+  border-radius: 7px 0 0 7px;
+}
+window.desk .seg button.seg-btn:last-child {
+  border-radius: 0 7px 7px 0;
+}
+window.desk .seg button.seg-btn:only-child {
+  border-radius: 7px;
+}
+window.desk .seg button.seg-btn:hover {
+  background: #343331;
+  color: #fffcf0;
+}
+.launcher-pick {
+  background: #1c1b1a;
+  border: 1px solid #343331;
+  border-radius: 8px;
+  padding: 9px 12px;
+  color: #cecdc3;
+}
+.launcher-pick:hover {
+  border-color: #403e3c;
+}
+window.desk button.tiny,
+window.desk button.tiny:backdrop {
+  font-size: 11px;
+  color: #878580;
+  padding: 0 8px;
+  min-height: 24px;
+}
+/* один размер для основных, обведённых и серых кнопок: высота 36, отступы 14, шрифт 12 */
+window.desk button.main,
+window.desk button.main:backdrop,
+window.desk button.outline,
+window.desk button.outline:backdrop,
+window.desk button.soft,
+window.desk button.soft:backdrop {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 12px;
+}
+/* дизайн-код: заголовок секции, поверхность списка, кнопки строки */
+.section-head {
+  min-height: 36px;
+  margin-bottom: 12px;
+}
+.section-head.next-section {
+  margin-top: 28px;
+}
+.section-title {
+  color: #fffcf0;
+  font-size: 17px;
+  font-weight: 500;
+}
+.count-chip {
+  background: #2c2b29;
+  color: #aaa8a1;
+  padding: 1px 7px;
+  border-radius: 5px;
+  font-size: 11px;
+}
+window.desk button.section-add,
+window.desk button.section-add:backdrop {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: #da702c;
+}
+window.desk button.section-add:hover {
+  background: #302f2d;
+}
+.data-table {
+  background: #282726;
+  border: 1px solid #343331;
+  border-radius: 9px;
+}
+.data-table > .rec-row,
+.data-table > .rec-head {
+  background: transparent;
+  border-radius: 0;
+  border-top: 1px solid #343331;
+  padding: 8px 16px;
+  min-height: 40px;
+}
+.data-table > .rec-head {
+  background: #222120;
+  border-top: 0;
+  min-height: 36px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.data-table > .rec-head .field-caption {
+  color: #94918b;
+}
+.data-table > .rec-row:hover {
+  background: #302f2d;
+}
+.record-name {
+  color: #fffcf0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.record-sub {
+  color: #aaa8a1;
+  font-size: 13px;
+}
+window.desk button.dots,
+window.desk button.dots:backdrop {
+  padding: 0;
+  min-width: 36px;
+  min-height: 36px;
+  background: transparent;
+  border: 0;
+  color: #cecdc3;
+  font-size: 16px;
+}
+window.desk button.dots:hover {
+  background: #343331;
+  color: #fffcf0;
+}
+.section-head.tight {
+  margin-bottom: 0;
+}
+/* выбор режима: плоские кнопки, выбранная с тёмной подложкой и оранжевой надписью */
+window.desk button.mode,
+window.desk button.mode:backdrop {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  min-height: 36px;
+  padding: 0 12px;
+  color: #cecdc3;
+  font-size: 12px;
+}
+window.desk button.mode:hover {
+  background: #302f2d;
+}
+window.desk button.mode.on,
+window.desk button.mode.on:backdrop {
+  background: #282726;
+  border-color: #403e3c;
+  color: #da702c;
+}
+.compose button.debt-delete,
+.compose button.debt-delete:backdrop {
+  color: #d14d41;
+}
+window.desk .task check {
+  -gtk-icon-source: none;
+  background-color: #1c1b1a;
+  background-image: none;
+  border: 1px solid #6f6e69;
+  border-radius: 4px;
+  box-shadow: none;
+  color: #141413;
+}
+window.desk .task check:checked,
+window.desk .task check:checked:hover,
+window.desk .task check:checked:backdrop {
+  background-color: #879a39;
+  background-image: none;
+  -gtk-icon-source: -gtk-icontheme("object-select-symbolic");
+  border-color: #879a39;
+  color: #141413;
+}
+/* колонка доски: рамка, подпись и линия под заголовком */
+.column {
+  border: 1px solid #343331;
+}
+.column-title {
+  color: #cecdc3;
+  font-size: 12px;
+  letter-spacing: 0;
+  margin: 0 0 10px 0;
+  padding: 2px 4px 8px 4px;
+  border-bottom: 1px solid #343331;
+}
+/* меню настроек: пункты во всю ширину, выбранный как переключатель режима */
+window.desk button.mode.nav {
+  min-height: 36px;
+  padding: 0 12px;
+  border-color: transparent;
+  background: transparent;
+  color: #cecdc3;
+}
+window.desk button.mode.nav label {
+  min-width: 0;
+}
+window.desk button.mode.nav.on {
+  background: #282726;
+  border-color: #403e3c;
+  color: #da702c;
+}
+/* ползунки: тёмная дорожка, оранжевая заполненная часть, светлая ручка */
+scale trough {
+  min-height: 4px;
+  border-radius: 2px;
+  background: #343331;
+}
+scale highlight {
+  background: #da702c;
+  border-radius: 2px;
+}
+scale slider {
+  min-width: 16px;
+  min-height: 16px;
+  margin: -6px;
+  border-radius: 50%;
+  background: #cecdc3;
+  border: 1px solid #878580;
+  box-shadow: none;
+}
+window.desk button.mode.nav label {
+  font-size: 13px;
+}
+scale trough highlight,
+scale highlight {
+  background-color: #da702c;
+  background-image: none;
+  border: none;
+  min-height: 4px;
+}
+scale trough {
+  background-image: none;
+  border: none;
+}
+/* полоски без рамок и синих контуров темы GTK */
+progressbar.meter trough,
+progressbar.meter progress {
+  border: none;
+  box-shadow: none;
+  background-image: none;
+  outline: none;
+}
+/* поле описания в форме на странице: как остальные поля формы */
+.compose textview.desc-input,
+.compose textview.desc-input text {
+  background: #343331;
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+.compose scrolledwindow {
+  border-radius: 8px;
+}
+.project-branch {
+  color: #878580;
+  font-size: 12px;
+}
+/* заметки: дата в списке и поле исходника рядом с оформлением */
+.note-date {
+  font-size: 11px;
+}
+window.desk button.note-item {
+  padding: 8px 10px;
+}
+textview.note-source,
+textview.note-source text {
+  background: #141413;
+  color: #cecdc3;
+}
+scrolledwindow.note-source-box {
+  background: #141413;
+  border-radius: 8px;
+}
+window.desk button.mode.debt-delete,
+window.desk button.mode.debt-delete:backdrop {
+  color: #d14d41;
+}
+/* узкое окно: боковая панель и часы уменьшаются, чтобы страница не обрезалась */
+window.w-mid .side {
+  min-width: 176px;
+  padding: 12px;
+}
+window.w-mid .time {
+  font-size: 44px;
+}
+window.w-narrow .side {
+  min-width: 130px;
+  padding: 10px;
+}
+window.w-narrow .time {
+  font-size: 32px;
+}
+window.w-narrow .side .date {
+  font-size: 11px;
+}
+window.w-mid .sum-value,
+window.w-narrow .sum-value {
+  font-size: 18px;
+}
+/* страница «Календарь»: клетки дней, номер, короткие записи */
+window.desk button.cal-day {
+  min-height: 92px;
+  padding: 8px;
+  background: #282726;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  box-shadow: none;
+}
+window.desk button.cal-day.outside {
+  background: #1c1b1a;
+  color: #6f6e69;
+}
+window.desk button.cal-day.today {
+  border-color: #da702c;
+}
+window.desk button.cal-day.today .cal-number {
+  color: #da702c;
+}
+window.desk button.cal-day.chosen {
+  background: #302f2d;
+  border-color: #da702c;
+}
+.cal-number {
+  color: #cecdc3;
+  font-size: 13px;
+}
+.cal-chip {
+  color: #cecdc3;
+  font-size: 11px;
+}
+.cal-money {
+  color: #879a39;
+}
+.cal-title {
+  font-size: 17px;
+  color: #fffcf0;
+}
+.mini-calendar {
+  padding: 24px;
+}
+.mini-title {
+  color: #fffcf0;
+  font-size: 20px;
+}
+button.mini-tool {
+  min-height: 0;
+  min-width: 0;
+  padding: 4px 10px;
+  color: #cecdc3;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+button.mini-tool:hover {
+  color: #fffcf0;
+}
+.mini-week {
+  color: #878580;
+  font-size: 12px;
+  padding: 4px 0 8px;
+}
+button.mini-day {
+  min-height: 40px;
+  min-width: 0;
+  padding: 4px 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+  border-radius: 8px;
+  color: #fffcf0;
+}
+button.mini-day:hover {
+  background: #343331;
+}
+button.mini-day.outside .mini-number {
+  color: #6f6e69;
+}
+button.mini-day.outside:hover .mini-number {
+  color: #b7b5ac;
+}
+button.mini-day.today {
+  outline: 1px solid #da702c;
+  outline-offset: -1px;
+}
+button.mini-day.chosen {
+  background: #da702c;
+}
+button.mini-day.chosen .mini-number {
+  color: #141413;
+}
+button.mini-day.chosen:hover {
+  background: #e08a4d;
+}
+button.mini-day.chosen:hover .mini-number {
+  color: #141413;
+}
+.mini-number {
+  font-size: 16px;
+  min-height: 22px;
+  padding-bottom: 2px;
+}
+.mini-dots {
+  font-size: 7px;
+  min-height: 10px;
+}
+.mini-day-title {
+  color: #fffcf0;
+  font-size: 17px;
+}
+.mini-small {
+  font-size: 12px;
+}
+button.mini-item {
+  background: #343331;
+  border: none;
+  box-shadow: none;
+  border-radius: 8px;
+  padding: 10px 12px;
+  min-height: 0;
+  color: #fffcf0;
+}
+.struck {
+  text-decoration: line-through;
+  color: #6f6e69;
+}
+.chip.over {
+  color: #d14d41;
+}
+window.desk button.swatch {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 14px;
+  border: 2px solid transparent;
+  box-shadow: none;
+}
+window.desk button.swatch.picked {
+  border-color: #fffcf0;
+}
+window.desk button.swatch.swatch-d14d41,
+window.desk button.swatch.swatch-d14d41:backdrop {
+  background: #d14d41;
+  background-image: none;
+}
+window.desk button.swatch.swatch-da702c,
+window.desk button.swatch.swatch-da702c:backdrop {
+  background: #da702c;
+  background-image: none;
+}
+window.desk button.swatch.swatch-d0a215,
+window.desk button.swatch.swatch-d0a215:backdrop {
+  background: #d0a215;
+  background-image: none;
+}
+window.desk button.swatch.swatch-879a39,
+window.desk button.swatch.swatch-879a39:backdrop {
+  background: #879a39;
+  background-image: none;
+}
+window.desk button.swatch.swatch-3aa99f,
+window.desk button.swatch.swatch-3aa99f:backdrop {
+  background: #3aa99f;
+  background-image: none;
+}
+window.desk button.swatch.swatch-4385be,
+window.desk button.swatch.swatch-4385be:backdrop {
+  background: #4385be;
+  background-image: none;
+}
+window.desk button.swatch.swatch-8b7ec8,
+window.desk button.swatch.swatch-8b7ec8:backdrop {
+  background: #8b7ec8;
+  background-image: none;
+}
+window.desk button.swatch.swatch-ce5d97,
+window.desk button.swatch.swatch-ce5d97:backdrop {
+  background: #ce5d97;
+  background-image: none;
+}
+.note-time {
+  font-size: 13px;
+}
+window.desk check {
+  -gtk-icon-source: none;
+  background-color: #1c1b1a;
+  background-image: none;
+  border: 1px solid #6f6e69;
+  border-radius: 4px;
+  box-shadow: none;
+}
+window.desk check.orange-check:checked,
+window.desk check.orange-check:checked:hover,
+window.desk check.orange-check:checked:backdrop {
+  background-color: #da702c;
+  border-color: #da702c;
+}
+/* настройки: две панели 220 px и остальное, отступы панелей 14 px, карточки 8 px; значения из прототипа */
+.settings-nav,
+.settings-panel {
+  background: #141413;
+  border-radius: 12px;
+  padding: 14px;
+}
+.section-head {
+  min-height: 36px;
+  margin-bottom: 12px;
+}
+.section-title {
+  font-size: 18px;
+  font-weight: 500;
+  color: #fffcf0;
+}
+.settings-scroll {
+  margin: 0;
+}
+.settings-bar {
+  margin-bottom: 12px;
+}
+window.desk button.refresh,
+window.desk button.refresh:backdrop {
+  background: transparent;
+  border: none;
+  color: #878580;
+  font-size: 12px;
+  min-height: 36px;
+  padding: 0 10px;
+}
+window.desk button.refresh:hover {
+  background: #282726;
+  color: #cecdc3;
+}
+.settings-card {
+  background: #282726;
+  border-radius: 8px;
+  padding: 18px 20px;
+}
+.settings-card.connect {
+  border-left: 2px solid #da702c;
+}
+.group-title {
+  color: #fffcf0;
+  font-size: 15px;
+  font-weight: 500;
+  margin-top: 12px;
+}
+.group-title:first-child {
+  margin-top: 0;
+}
+.pref-title {
+  color: #fffcf0;
+  font-weight: 500;
+}
+.pref-value,
+.caption {
+  color: #878580;
+  font-size: 12px;
+}
+.caption {
+  margin: 14px 0 6px 0;
+}
+separator.settings-rule {
+  min-height: 1px;
+  background: #403e3c;
+  border: none;
+  margin: 14px 0;
+}
+.inline-editor {
+  background: #1c1b1a;
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin-top: 14px;
+}
+.inline-editor entry {
+  background: #141413;
+}
+.settings-panel entry {
+  padding: 0 14px;
+  border: 1px solid #403e3c;
+  background: #1c1b1a;
+  min-height: 38px;
+}
+.settings-panel .settings-bar entry {
+  background: #1c1b1a;
+}
+.settings-panel .inline-editor entry {
+  background: #141413;
+}
+window.desk .settings-card button.soft,
+window.desk .settings-card button.soft:backdrop {
+  background: #343331;
+  border: 1px solid #403e3c;
+}
+window.desk .settings-card button.soft:hover,
+window.desk .settings-card button.soft:hover:backdrop {
+  background: #403e3c;
+}
+window.desk .settings-panel button.soft,
+window.desk .settings-panel button.main,
+window.desk .settings-panel button.refresh {
+  min-height: 36px;
+}
+window.desk .settings-panel button.soft,
+window.desk .settings-panel button.main {
+  padding: 0 16px;
+  border-radius: 6px;
+}
+window.desk button.link,
+window.desk button.link:backdrop {
+  background: transparent;
+  color: #878580;
+  font-size: 12px;
+  min-height: 0;
+  padding: 0;
+}
+window.desk button.link:hover {
+  color: #da702c;
+  background: transparent;
+}
+window.desk button.disclosure-head,
+window.desk button.disclosure-head:backdrop {
+  background: transparent;
+  padding: 0;
+  min-height: 24px;
+  color: #cecdc3;
+}
+window.desk button.disclosure-head:hover {
+  color: #da702c;
+  background: transparent;
+}
+.count-badge {
+  background: #343331;
+  border-radius: 4px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+.changed-files {
+  padding-top: 10px;
+}
+.changed-group {
+  color: #cecdc3;
+}
+.changed-file {
+  font-size: 12px;
+}
+.steps {
+  padding-top: 10px;
+}
+.key-row {
+  padding: 5px 0;
+}
+.settings-nav.narrow {
+  padding: 6px 10px;
+}

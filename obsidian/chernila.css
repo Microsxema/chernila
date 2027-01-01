@@ -1,0 +1,28 @@
+/* chernila: палитра Flexoki для Obsidian */
+.theme-dark {
+  --background-primary: #100f0f; --background-secondary: #1c1b1a;
+  --background-primary-alt: #1c1b1a; --background-secondary-alt: #282726;
+  --background-modifier-border: #282726;
+  --text-normal: #cecdc3; --text-muted: #878580; --text-faint: #575653;
+  --text-accent: #da702c; --interactive-accent: #da702c; --text-on-accent: #100f0f;
+  --code-background: #1c1b1a;
+  --code-keyword: #879a39; --code-string: #3aa99f; --code-function: #da702c;
+  --code-value: #8b7ec8; --code-property: #4385be; --code-comment: #575653;
+  --h1-color: #fffcf0; --h2-color: #da702c; --h3-color: #d0a215;
+}
+.theme-dark {
+  --accent-h: 23; --accent-s: 69%; --accent-l: 51%;
+  --titlebar-background: #1c1b1a; --titlebar-background-focused: #1c1b1a;
+  --tab-container-background: #1c1b1a; --tab-background-active: #100f0f;
+  --ribbon-background: #1c1b1a; --nav-item-background-active: #282726;
+  --inline-title-color: #fffcf0; --link-color: #4385be; --link-external-color: #4385be;
+  --checkbox-color: #da702c; --table-border-color: #403e3c;
+}
+/* блоки-заметки вместо синих */
+.theme-dark .callout { --callout-color: 218, 112, 44; background-color: #1c1b1a;
+  border: 1px solid #403e3c; border-left: 3px solid #da702c; border-radius: 0; }
+/* массив клетками: <table class="arr">, и в чтении, и в редакторе */
+.theme-dark table.arr { border-collapse: collapse; margin: .6em 0; font-family: var(--font-monospace); }
+.theme-dark table.arr td { border: 1px solid #cecdc3; min-width: 2.4em; width: 2.4em; text-align: center; padding: .2em; }
+.theme-dark table.arr td.seen { background: #403e3c; }
+.theme-dark table.arr td.key { background: #fffcf0; color: #100f0f; font-weight: bold; }

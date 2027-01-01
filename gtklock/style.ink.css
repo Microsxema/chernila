@@ -1,0 +1,10 @@
+/* chernila-ink: экран блокировки */
+* { font-family: "JetBrainsMono NF", monospace; border-radius: 0; box-shadow: none; text-shadow: none; }
+window { background-image: none; background-color: #1c1b1a; }
+label { color: #cecdc3; }
+entry { border: none; background-image: none; caret-color: #da702c; color: #cecdc3; }
+#error-label { color: #d14d41; font-size: 11pt; } #warning-label { color: #da702c; font-size: 11pt; }
+#clock-label { font-size: 130pt; font-weight: 200; color: #fffcf0; }
+#date-label { font-size: 14pt; color: #878580; }
+entry { background: transparent; border-bottom: 2px solid #403e3c; padding: 8px; font-size: 22px; min-height: 30px; }
+entry:focus { border-bottom-color: #da702c; }
