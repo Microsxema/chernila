@@ -59,14 +59,19 @@ fn apply_fields(item: &mut Value, fields: &Obj) -> Result<()> {
             set(item, "snooze_until", (chrono::Utc::now() + chrono::Duration::minutes(minutes)).to_rfc3339().into());
         }
     }
-    // описание, приоритет и проект: пустое значение стирает поле
-    for (key, limit) in [("description", 2000), ("project", 80)] {
-        if let Some(v) = fields.get(key) {
-            let text = pystr(v).trim().to_string();
-            if text.chars().count() > limit {
-                return Err(Problem::new(format!("Поле «{key}» не длиннее {limit} знаков")));
-            }
-            set_or_clear(item, key, text);
+    // описание: пустое значение стирает поле
+    if let Some(v) = fields.get("description") {
+        let text = pystr(v).trim().to_string();
+        if text.chars().count() > 2000 {
+            return Err(Problem::new("Поле «description» не длиннее 2000 знаков"));
+        }
+        set_or_clear(item, "description", text);
+    }
+    // проект хранится только номером (`project_id`); название берётся из проектов при чтении
+    if let Some(v) = fields.get("project_id") {
+        set_or_clear(item, "project_id", pystr(v).trim().to_string());
+        if let Some(map) = item.as_object_mut() {
+            map.shift_remove("project");
         }
     }
     // тип записи: задача (по умолчанию, поле не хранится), напоминание, созвон или событие
@@ -224,6 +229,21 @@ fn copy_column_settings(from: &Value, to: &mut Value) -> Result<()> {
 }
 
 /// Дописать к делу теги по умолчанию колонки, в которую оно попало.
+/// Добавить теги, которых у записи ещё нет.
+pub(super) fn add_tags(item: &mut Value, extra: &[String]) {
+    log::trace!("core:store/board/rules::add_tags({})", [crate::journal::arg("extra", &extra)].join(", "));
+    if extra.is_empty() {
+        return;
+    }
+    let mut tags = norm_tags(item.get("tags").unwrap_or(&Value::Null));
+    for tag in extra {
+        if !tags.contains(tag) {
+            tags.push(tag.clone());
+        }
+    }
+    set(item, "tags", tags_value(tags));
+}
+
 pub(super) fn add_default_tags(item: &mut Value, columns: &[Value], column: &str) {
     log::debug!(
         "core:store/board/rules::add_default_tags({})",

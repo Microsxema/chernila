@@ -18,4 +18,9 @@ pub(crate) fn color_space(s: &Store, a: &Obj) -> Result<Value> {
     unit(s.color_space(&text(a, "space")?, &text(a, "color")?))
 }
 
+pub(crate) fn space_tags(s: &Store, a: &Obj) -> Result<Value> {
+    log::debug!("core:store/workspace/commands::space_tags");
+    unit(s.set_space_tags(&text(a, "space")?, a.get("tags").unwrap_or(&Value::Null)))
+}
+
 pub(crate) const REPLAYABLE: &[&str] = &["add_space"];

@@ -41,7 +41,9 @@ chmod +x "$tmp/bin/webstorm"
 for name in goland rustrover claude codex terminator pcmanfm-qt; do
     ln -s webstorm "$tmp/bin/$name"
 done
-for size in 1920x1200 1280x800 900x700 760x600; do
+# Размеры окна независимы (у каждого своя сессия Sway и своя папка), поэтому идут параллельно; отчёт выводится по порядку.
+run_size() {
+    size=$1
     run="$tmp/$size"
     mkdir -m 700 "$run" "$run/home"
     printf 'output HEADLESS-1 resolution %s\nexec sh %s/check.sh\n' "$size" "$run" > "$run/sway.conf"
@@ -58,13 +60,26 @@ SH
         HOME="$run/home" XDG_RUNTIME_DIR="$run" PATH="$tmp/bin:$PATH" \
         CHERNILA_TEST_BACKEND="$backend" CHERNILA_TEST_SIZE="$size" CHERNILA_TEST_SHOTS="$shots" CHERNILA_TEST_BIN="$bin" \
         GTK_A11Y=none GIO_USE_VFS=local GSK_RENDERER=ngl WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 \
-        timeout 40s dbus-run-session --config-file="$tmp/dbus.conf" sway -c "$run/sway.conf" > "$run/sway.log" 2>&1 </dev/null || true
+        timeout 120s dbus-run-session --config-file="$tmp/dbus.conf" sway -c "$run/sway.conf" > "$run/sway.log" 2>&1 </dev/null || true
     if [ ! -f "$run/passed" ]; then
         cat "$run/test.log" 2>/dev/null || tail -20 "$run/sway.log"
-        exit 1
+        return 1
     fi
     if grep -Ei 'Gtk-CRITICAL|Theme parser error' "$run/test.log"; then
-        exit 1
+        return 1
     fi
     echo "Сценарии проектов, подключений и долгов, $size: пройдены"
+}
+pids=""
+for size in ${SIZES:-1920x1200 1280x800 900x700 760x600}; do
+    run_size "$size" > "$tmp/report-$size.txt" 2>&1 &
+    pids="$pids $!"
 done
+failed=0
+for pid in $pids; do
+    wait "$pid" || failed=1
+done
+for size in ${SIZES:-1920x1200 1280x800 900x700 760x600}; do
+    grep -v "Failed to show notification" "$tmp/report-$size.txt" || true
+done
+exit "$failed"

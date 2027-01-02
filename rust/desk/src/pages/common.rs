@@ -346,3 +346,46 @@ pub fn submitter(
         });
     })
 }
+
+/// Действие пустого состояния: значок (необязательный), подпись и обработчик нажатия.
+pub struct EmptyAction {
+    pub icon: Option<&'static str>,
+    pub label: String,
+    pub on_click: Box<dyn Fn()>,
+}
+
+/// Компактное пустое состояние: пояснение и рядом необязательное действие; пунктирная рамка, без заливки.
+/// Действие — плоская кнопка без рамки; значок плюса оранжевый, при наведении подпись тоже.
+pub fn empty_state(text: &str, action: Option<EmptyAction>) -> gtk4::Box {
+    log::trace!("desk:pages/common::empty_state({})", [chernila_core::journal::arg("text", &text)].join(", "));
+    let outer = crate::app::row(0);
+    outer.add_css_class("empty-state");
+    outer.set_hexpand(true);
+    let inner = crate::app::row(12);
+    inner.set_halign(gtk4::Align::Center);
+    inner.set_hexpand(true);
+    let note = crate::app::label(text);
+    note.add_css_class("empty-note");
+    note.set_valign(gtk4::Align::Center);
+    inner.append(&note);
+    if let Some(action) = action {
+        let button = gtk4::Button::new();
+        button.add_css_class("flat");
+        button.add_css_class("empty-action");
+        let content = crate::app::row(8);
+        if let Some(icon) = action.icon {
+            let glyph = crate::icons::glyph(icon, 16);
+            glyph.add_css_class("empty-plus");
+            content.append(&glyph);
+        }
+        let name = gtk4::Label::new(Some(&action.label));
+        content.append(&name);
+        button.set_child(Some(&content));
+        button.set_valign(gtk4::Align::Center);
+        let on_click = action.on_click;
+        button.connect_clicked(move |_| on_click());
+        inner.append(&button);
+    }
+    outer.append(&inner);
+    outer
+}

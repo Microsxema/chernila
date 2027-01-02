@@ -205,13 +205,9 @@ pub(crate) fn add_on_day(app: &Rc<App>, day: &str, kind: &str) {
             });
         }
         // проект выбирается из зарегистрированных, а не набирается руками
-        let project_names: Vec<String> = a
-            .call("projects", json!({}))
-            .ok()
-            .map(|p| p["items"].as_array().into_iter().flatten().map(|i| text_of(i, "name")).filter(|n| !n.is_empty()).collect())
-            .unwrap_or_default();
-        let project_list: Vec<String> = std::iter::once("Без проекта".to_string()).chain(project_names).collect();
-        let project = gtk4::DropDown::new(Some(gtk4::StringList::new(&project_list.iter().map(String::as_str).collect::<Vec<_>>())), gtk4::Expression::NONE);
+        let choices = super::tasks::project_choices(&a);
+        let project_names: Vec<&str> = std::iter::once("Без проекта").chain(choices.iter().map(|p| p.1.as_str())).collect();
+        let project = gtk4::DropDown::new(Some(gtk4::StringList::new(&project_names)), gtk4::Expression::NONE);
 
         let grid = gtk4::Grid::new();
         grid.set_column_spacing(10);
@@ -243,8 +239,8 @@ pub(crate) fn add_on_day(app: &Rc<App>, day: &str, kind: &str) {
             let space = text_of(&spaces[(space_pick.selected() as usize).min(spaces.len() - 1)], "id");
             let column = options.borrow().get(place_pick.selected() as usize).map(|o| o.0.clone()).unwrap_or_default();
             let mut args = json!({"space": space, "text": "Новая запись", "due": day, "kind": kind, "column": column});
-            if let Some(name) = project_list.get(project.selected() as usize).filter(|_| project.selected() > 0) {
-                args["project"] = json!(name);
+            if let Some(choice) = (project.selected() as usize).checked_sub(1).and_then(|i| choices.get(i)) {
+                args["project_id"] = json!(choice.0);
             }
             a2.close_modal();
             a2.act_then("add_task", args, move |app, mut task| {

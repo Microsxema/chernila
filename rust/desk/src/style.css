@@ -1540,11 +1540,11 @@ window.desk check.orange-check:checked:backdrop {
   border-radius: 12px;
   padding: 14px;
 }
-.section-head {
+.settings-head {
   min-height: 36px;
   margin-bottom: 12px;
 }
-.section-title {
+.settings-title {
   font-size: 18px;
   font-weight: 500;
   color: #fffcf0;
@@ -1689,4 +1689,30 @@ window.desk button.disclosure-head:hover {
 }
 .settings-nav.narrow {
   padding: 6px 10px;
+}
+/* пустое состояние: пунктирная рамка без заливки, пояснение и плоское действие рядом */
+.empty-state {
+  border: 1px dashed #403e3c;
+  border-radius: 6px;
+  padding: 40px 18px;
+  background: transparent;
+}
+.empty-note {
+  color: #878580;
+}
+window.desk button.empty-action,
+window.desk button.empty-action:backdrop {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  min-height: 36px;
+  padding: 0 10px;
+  color: #cecdc3;
+}
+window.desk button.empty-action:hover {
+  background: #282726;
+  color: #da702c;
+}
+.empty-plus {
+  color: #da702c;
 }

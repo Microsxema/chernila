@@ -6,6 +6,7 @@ pub(crate) mod debts;
 pub(crate) mod entities;
 pub(crate) mod money;
 pub(crate) mod notes;
+mod projects;
 pub(crate) mod tags;
 pub(crate) mod views;
 pub(crate) mod wishlist;
@@ -192,6 +193,7 @@ impl Store {
             set(s, "open", mine.iter().filter(|t| !is_done(t)).count().into());
             if id_of(s) == space {
                 tasks = mine;
+                warnings.extend(self.name_projects(&mut tasks).err().map(|e| e.0));
             }
         }
         let mut state = json!({"spaces":spaces,"space":space,"tasks":tasks,
@@ -216,6 +218,7 @@ impl Store {
                 all.push(t);
             }
         }
+        self.name_projects(&mut all)?;
         Ok(all)
     }
 

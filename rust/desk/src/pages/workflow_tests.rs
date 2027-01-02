@@ -79,6 +79,16 @@ fn click(root: &impl IsA<Widget>, title: &str) {
     button.emit_clicked();
 }
 
+/// Выбрать пункт списка по его подписи.
+fn choose(root: &impl IsA<Widget>, option: &str) {
+    let drop = widgets(root).into_iter().filter_map(|w| w.downcast::<gtk4::DropDown>().ok()).find(|d| {
+        d.model().and_then(|m| m.downcast::<gtk4::StringList>().ok()).is_some_and(|m| (0..m.n_items()).any(|i| m.string(i).as_deref() == Some(option)))
+    });
+    let drop = drop.unwrap_or_else(|| panic!("нет списка с пунктом «{option}»"));
+    let list = drop.model().unwrap().downcast::<gtk4::StringList>().unwrap();
+    drop.set_selected((0..list.n_items()).find(|i| list.string(*i).as_deref() == Some(option)).unwrap());
+}
+
 fn fill(root: &impl IsA<Widget>, hint: &str, value: &str) -> Entry {
     let entry = find(root, hint, |entry: &Entry| entry.placeholder_text().is_some_and(|text| text.starts_with(hint)));
     entry.set_text(value);
@@ -121,7 +131,8 @@ fn layout_problems(window: &ApplicationWindow) -> Vec<String> {
                 layout.set_width(-1);
             }
             let (text_w, text_h) = layout.pixel_size();
-            if label.wraps() && text_h > label.height() + 1 {
+            // подпись с многоточием обрезана намеренно: число строк задано
+            if label.wraps() && label.ellipsize() == gtk4::pango::EllipsizeMode::None && text_h > label.height() + 1 {
                 problems.push(format!("{} «{short}» нужна высота {text_h}: текст не помещается", describe("подпись")));
             }
             if !label.wraps() && label.ellipsize() == gtk4::pango::EllipsizeMode::None && text_w > label.width() + 1 {
@@ -139,16 +150,10 @@ fn layout_problems(window: &ApplicationWindow) -> Vec<String> {
     problems
 }
 
-/// На экранах от 1280 px находка валит тест. На узких окнах (900 и 760 px — проверка на прочность) она только печатается:
-/// там страницы заметок и проектов ещё выходят за край, это известный долг раскладки.
+/// Любая находка валит тест на всех размерах окна, в том числе на узких (900 и 760 px).
 fn audit_layout(window: &ApplicationWindow, name: &str) {
     let problems = layout_problems(window);
-    if problems.is_empty() {
-        return;
-    }
-    let report = format!("раскладка «{name}» ({}x{}):\n{}", window.width(), window.height(), problems.join("\n"));
-    assert!(window.width() < 1280, "{report}");
-    eprintln!("ПРЕДУПРЕЖДЕНИЕ {report}");
+    assert!(problems.is_empty(), "раскладка «{name}» ({}x{}):\n{}", window.width(), window.height(), problems.join("\n"));
 }
 
 fn screenshot(window: &ApplicationWindow, name: &str) {
@@ -193,7 +198,7 @@ fn check_settings(app: &Rc<App>, window: &ApplicationWindow) {
             app.set_flag("section", key);
             app.show("settings");
             settle();
-            find(&app.content, "заголовок раздела", |l: &Label| l.has_css_class("section-title") && l.text() == title);
+            find(&app.content, "заголовок раздела", |l: &Label| l.has_css_class("settings-title") && l.text() == title);
             if key == "data" {
                 find(&app.content, "карточка подключения", |l: &Label| l.text() == "Подключение репозитория");
                 assert!(
@@ -211,20 +216,114 @@ fn check_settings(app: &Rc<App>, window: &ApplicationWindow) {
                 assert!((nav.y() - panel.y()).abs() < 1.0 && (nav.y() + nav.height() - panel.y() - panel.height()).abs() < 1.0, "{key}: панели разной высоты");
                 let first = find(&app.content, "первая кнопка меню", |b: &Button| b.has_css_class("nav"));
                 let first = first.compute_bounds(&app.window).unwrap();
-                let head = bounds_of(app, "section-title");
+                let head = bounds_of(app, "settings-title");
                 assert!(
                     ((first.y() + first.height() / 2.0) - (head.y() + head.height() / 2.0)).abs() < 2.0,
                     "{key}: заголовок и первая кнопка меню не на одном уровне"
                 );
             }
             assert!(panel.x() + panel.width() <= window.width() as f32 + 1.0, "{key}: панель выходит за окно");
-            let head = bounds_of(app, "section-title");
+            let head = bounds_of(app, "settings-title");
             let refresh = bounds_of(app, "refresh");
             assert!(refresh.x() - (head.x() + head.width()) < 20.0, "{key}: «Обновить» далеко от заголовка");
             let name = format!("settings-{key}{}", if connected { "-connected" } else { "" });
             screenshot(window, &name);
         }
     }
+}
+
+/// Пустое состояние доски: без задач, с задачами без колонки, первая колонка, шаблон, удаление последней колонки.
+fn check_empty_board(app: &Rc<App>, api: &Api, window: &ApplicationWindow) {
+    let back = app.space();
+    let space = api.store.add_space("Пустая доска").unwrap()["id"].as_str().unwrap().to_owned();
+    app.load(Some(&space));
+    click(&app.tabs, "Задачи");
+    settle();
+    let empty = || find(&app.content, "пустое состояние доски", |w: &Widget| w.has_css_class("empty-state"));
+    let texts = || widgets(&app.content).into_iter().filter_map(|w| w.downcast::<Label>().ok()).map(|l| l.text().to_string()).collect::<Vec<_>>();
+
+    // пустая доска без задач: одна компактная строка вместо длинного объяснения, шаблона в обычном режиме нет
+    find(&app.content, "пояснение", |l: &Label| l.text() == "Доска пока не настроена");
+    assert!(!texts().iter().any(|t| t.contains("На доске нет колонок")), "длинная плашка убрана");
+    assert!(!texts().iter().any(|t| t.contains("Шаблоны доски")), "шаблон не показывается в обычном режиме");
+    let head = find(&app.content, "заголовок страницы", |w: &Widget| w.has_css_class("section-head")).compute_bounds(&app.content).unwrap();
+    let quick = find(&app.content, "строка быстрого добавления", |e: &Entry| {
+        e.placeholder_text().is_some_and(|t| t.starts_with("Новая задача"))
+    })
+    .compute_bounds(&app.content)
+    .unwrap();
+    let gap = quick.y() - (head.y() + head.height());
+    assert!((10.0..=14.0).contains(&gap), "от заголовка до строки добавления {gap} px, нужно около 12");
+    let state = empty().compute_bounds(&app.content).unwrap();
+    assert!((state.height() - 117.0).abs() < 30.0, "высота пустого состояния {}", state.height());
+    screenshot(window, "board-empty");
+
+    // доска без колонок с существующими задачами: задачи доступны в «Без колонки», пустое состояние остаётся
+    app.show("overview");
+    settle();
+    empty();
+    assert!(api.store.tasks(&space).unwrap().is_empty());
+    screenshot(window, "task-widget-empty");
+    click(&app.content, "Настроить доску");
+    settle();
+    assert_eq!(app.page_name(), "tasks");
+    assert!(app.editing_columns.get());
+    app.editing_columns.set(false);
+    api.store.add_task(&space, "Задача без колонки", None).unwrap();
+    app.load(Some(&space));
+    settle();
+    find(&app.content, "колонка «Без колонки»", |l: &Label| l.text() == "Без колонки");
+    find(&app.content, "задача без колонки", |l: &Label| l.text() == "Задача без колонки");
+    empty();
+    screenshot(window, "board-loose-tasks");
+
+    // «Добавить колонку»: режим правки, фокус в поле названия, там же шаблоны
+    click(&app.content, "Добавить колонку");
+    settle();
+    assert!(app.editing_columns.get());
+    let focused = GtkWindowExt::focus(&app.window).and_then(|w| w.downcast::<gtk4::Text>().ok()).and_then(|t| t.parent());
+    assert!(
+        focused.is_some_and(|p| p.downcast::<Entry>().is_ok_and(|e| e.placeholder_text().is_some_and(|t| t.starts_with("Новая колонка")))),
+        "фокус в поле названия колонки"
+    );
+    find(&app.content, "шаблоны доски", |l: &Label| l.text() == "Шаблоны доски");
+    screenshot(window, "board-edit-empty");
+
+    // пустые заметки: то же пустое состояние с действием
+    click(&app.tabs, "Заметки");
+    settle();
+    find(&app.content, "пустые заметки", |l: &Label| l.text() == "Заметок пока нет");
+    screenshot(window, "notes-empty");
+    click(&app.tabs, "Задачи");
+    settle();
+
+    // первая колонка
+    fill(&app.content, "Новая колонка", "Идеи");
+    click(&app.content, "Добавить");
+    wait_for("первая колонка", || api.store.columns(&space).unwrap().iter().any(|c| c["name"] == "Идеи").then_some(()));
+    settle();
+    assert!(!texts().iter().any(|t| t.contains("Шаблоны доски")), "шаблон не предлагается, когда колонки уже есть");
+
+    // удаление последней колонки возвращает пустое состояние; задачи остаются
+    api.store.set_columns(&space, &[]).unwrap();
+    app.editing_columns.set(false);
+    app.load(Some(&space));
+    settle();
+    find(&app.content, "пояснение", |l: &Label| l.text() == "Доска пока не настроена");
+    find(&app.content, "задача осталась", |l: &Label| l.text() == "Задача без колонки");
+
+    // шаблон применяется только по желанию: в режиме правки
+    app.editing_columns.set(true);
+    app.render();
+    settle();
+    click(&app.content, "К выполнению → В работе → Выполнено");
+    wait_for("шаблон применён", || (api.store.columns(&space).unwrap().len() == 3).then_some(()));
+    let names: Vec<String> = api.store.columns(&space).unwrap().iter().map(|c| c["name"].as_str().unwrap().to_owned()).collect();
+    assert_eq!(names, ["к выполнению", "в работе", "выполнено"]);
+    assert_eq!(api.store.tasks(&space).unwrap()[0]["column"], api.store.columns(&space).unwrap()[0]["id"], "задача переехала в первую колонку");
+    app.editing_columns.set(false);
+    app.load(Some(&back));
+    settle();
 }
 
 fn check_workspace_connections(app: &Rc<App>, api: &Api) {
@@ -492,8 +591,12 @@ fn project_and_debt_workflows() {
     app.show("tasks");
     settle();
     find(&app.content, "колонка без колонки", |l: &Label| l.text() == "Без колонки");
-    find(&app.content, "предложение шаблона", |l: &Label| l.text().starts_with("На доске нет колонок"));
-    click(&app.content, "Шаблон: к выполнению · в работе · выполнено");
+    find(&app.content, "пустое состояние доски", |l: &Label| l.text() == "Доска пока не настроена");
+    // шаблон предлагается в режиме правки колонок
+    click(&app.content, "Добавить колонку");
+    settle();
+    click(&app.content, "К выполнению → В работе → Выполнено");
+    app.editing_columns.set(false);
     wait_for("колонки по шаблону", || (api.store.columns(&app.space()).unwrap().len() == 3).then_some(()));
     settle();
     find(&app.content, "заголовок колонки из шаблона", |l: &Label| l.text() == "Выполнено");
@@ -541,6 +644,18 @@ fn project_and_debt_workflows() {
     click(&app.window, "теги");
     settle();
     find(&app.content, "страница тегов", |l: &Label| l.text().contains("Тег связывает объекты"));
+    // реестр: тег с описанием появляется в списке, даже пока его никто не использует
+    fill(&app.content, "новый тег", "проверка");
+    fill(&app.content, "описание", "Тег для проверки");
+    click(&app.content, "Добавить");
+    wait_for("тег в реестре", || {
+        api.store.tag_registry().unwrap().iter().any(|t| t["name"] == "проверка" && t["description"] == "Тег для проверки").then_some(())
+    });
+    settle();
+    find(&app.content, "тег из реестра без записей", |l: &Label| l.text() == "не используется");
+    let usage = find(&app.content, "число проектов", |l: &Label| l.text() == "проект: 1");
+    assert_eq!(usage.layout().line_count(), 1, "подпись проекта разорвана");
+    screenshot(&window, "tags-registry");
     app.show("tasks");
     settle();
 
@@ -551,10 +666,15 @@ fn project_and_debt_workflows() {
     app.show("tasks");
     settle();
 
+    check_empty_board(&app, &api, &window);
+
     // календарь: страница месяца, типы записей, «Сегодня»
     let day = chrono::Local::now().format("%Y-%m-%d").to_string();
+    // запись ссылается на проект по номеру: берём любой зарегистрированный проект
+    let project = system.call("projects", &json!({})).unwrap()["items"][0].clone();
+    let project_name = project["name"].as_str().unwrap().to_owned();
     let planned = api.store.add_task(&notes_space, "Обсудить интеграцию API #созвон", None).unwrap();
-    let fields = json!({"due": format!("{day}T12:00"), "kind": "call", "project": "AtlasCatalog"});
+    let fields = json!({"due": format!("{day}T12:00"), "kind": "call", "project": project_name});
     api.store.update_task(&notes_space, planned["id"].as_str().unwrap(), fields.as_object().unwrap()).unwrap();
     app.load(None);
     click(&app.window, "календарь");
@@ -687,7 +807,7 @@ fn project_and_debt_workflows() {
     let space = app.space();
     let first = api.store.add_task(&space, "Проверить маршрутизацию событий #backend", None).unwrap();
     let fields =
-        json!({"description": "Проверить повторную доставку и идемпотентность.", "project": "AtlasCatalog", "priority": "high", "due": "2026-12-30T12:00"});
+        json!({"description": "Проверить повторную доставку и идемпотентность.", "project": project_name, "priority": "high", "due": "2026-12-30T12:00"});
     api.store.update_task(&space, first["id"].as_str().unwrap(), fields.as_object().unwrap()).unwrap();
     api.store.add_task(&space, "Настроить мониторинг очередей #infra", None).unwrap();
     app.load(None);
@@ -705,10 +825,15 @@ fn project_and_debt_workflows() {
     assert!(app.data.borrow()["tasks"].as_array().unwrap().iter().any(|t| t["title"] == "Новая задача"));
     screenshot(&window, "task-new");
     fill(&app.content, "Название задачи", "Задача после правки");
-    fill(&app.content, "название проекта", "AtlasCatalog");
+    choose(&app.content, &project_name);
     click(&app.content, "Сохранить");
     wait_for("сохранение задачи", || {
-        app.data.borrow()["tasks"].as_array().unwrap().iter().find(|t| t["title"] == "Задача после правки" && t["project"] == "AtlasCatalog").map(|_| ())
+        app.data.borrow()["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["title"] == "Задача после правки" && t["project"] == project_name.as_str() && t["project_id"] == project["id"])
+            .map(|_| ())
     });
     // форма закрыта и обновление страницы завершено, только потом идём дальше
     wait_for("форма правки закрыта", || app.flag("task-edit").is_empty().then_some(()));
@@ -743,5 +868,14 @@ fn project_and_debt_workflows() {
     settle();
     find(&app.content, "счёт клиента", |l: &Label| l.text() == "Счета");
     screenshot(&window, "work-tables");
+    click(&app.tabs, "Проекты");
+    settle();
+    click(&app.content, &format!("Настройки {project_name}"));
+    settle();
+    click(&app.content, "Удалить");
+    click(&app.content, "Подтвердить удаление?");
+    wait_for("удаление проекта", || system.call("projects", &json!({})).ok().filter(|v| v["items"] == json!([])));
+    assert!(folder.is_dir());
+    assert!(api.store.tasks(&space).unwrap().iter().all(|t| t["project_id"] != project["id"]));
     window.close();
 }

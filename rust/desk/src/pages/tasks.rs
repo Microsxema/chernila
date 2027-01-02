@@ -45,6 +45,14 @@ pub fn page(app: &Rc<App>) -> Widget {
     let entry =
         super::common::input(app, "task-quick", if editing { "Новая колонка: название и Enter" } else { "Новая задача  ·  завтра 18:00  #проект" }, None);
     entry.set_hexpand(true);
+    // «Добавить колонку» в пустом состоянии переводит страницу в правку с фокусом в поле названия
+    if editing && app.flag("focus-quick") == "1" {
+        app.set_flag("focus-quick", "");
+        let e = entry.clone();
+        glib::idle_add_local_once(move || {
+            e.grab_focus();
+        });
+    }
     let a = app.clone();
     entry.connect_activate(move |e| crate::shell::quick_add(&a, e));
 
@@ -90,8 +98,8 @@ pub fn page(app: &Rc<App>) -> Widget {
         }
     }
 
+    // от заголовка до строки записи 12 px: их даёт отступ самого заголовка
     let quick = row(8);
-    quick.set_margin_top(12);
     quick.set_margin_bottom(12);
     quick.append(&entry);
     let add = crate::icons::icon_button(crate::icons::ADD, "Добавить");
@@ -105,7 +113,11 @@ pub fn page(app: &Rc<App>) -> Widget {
         let hint = label("Правка колонок: название меняется в поле, стрелки переставляют колонки, «×» убирает колонку (задачи не удаляются)");
         hint.add_css_class("muted");
         hint.set_xalign(0.0);
+        hint.set_margin_bottom(12);
         page.append(&hint);
+        if app.data.borrow()["columns"].as_array().is_none_or(Vec::is_empty) {
+            page.append(&template_row(app));
+        }
     }
     page.append(&board(app));
     page.upcast()
@@ -121,25 +133,45 @@ fn visible(columns: &[Value], tasks: &[Value]) -> Vec<Value> {
     shown
 }
 
-/// Шаблон колонок по выбору: сами по себе колонки не появляются.
-fn offer_template(app: &Rc<App>) -> gtk4::Box {
-    let hint = row(12);
-    hint.add_css_class("line");
-    let text = label("На доске нет колонок. Задачи лежат в списке «Без колонки». Добавьте свои колонки в режиме правки или возьмите шаблон.");
-    text.add_css_class("muted");
-    text.set_xalign(0.0);
-    text.set_hexpand(true);
-    text.set_wrap(true);
-    hint.append(&text);
-    let use_it = button("Шаблон: к выполнению · в работе · выполнено");
+/// Шаблон колонок по выбору: сами по себе колонки не появляются. Показывается в режиме правки колонок, пока колонок нет.
+fn template_row(app: &Rc<App>) -> gtk4::Box {
+    let block = column(6);
+    block.set_margin_bottom(12);
+    let caption = label("Шаблоны доски");
+    caption.add_css_class("muted");
+    block.append(&caption);
+    let use_it = button("К выполнению → В работе → Выполнено");
     use_it.add_css_class("outline");
+    use_it.set_halign(Align::Start);
     let a = app.clone();
     use_it.connect_clicked(move |_| {
         let columns = ["к выполнению", "в работе", "выполнено"].map(|name| json!({"name": name}));
         a.act("set_columns", a.in_space(json!({"columns": columns, "expected": []})));
     });
-    hint.append(&use_it);
-    hint
+    block.append(&use_it);
+    block
+}
+
+/// Из виджета переходим к настройке доски на вкладке «Задачи».
+fn no_columns(app: &Rc<App>) -> gtk4::Box {
+    let (icon, label) = if app.page_name() == "overview" {
+        (crate::icons::SLIDERS, "Настроить доску")
+    } else {
+        (crate::icons::ADD, "Добавить колонку")
+    };
+    let a = app.clone();
+    super::common::empty_state(
+        "Доска пока не настроена",
+        Some(super::common::EmptyAction {
+            icon: Some(icon),
+            label: label.into(),
+            on_click: Box::new(move || {
+                a.editing_columns.set(true);
+                a.set_flag("focus-quick", "1");
+                a.show("tasks");
+            }),
+        }),
+    )
 }
 
 /// Ширина колонки: обычная гибкая (не уже 230 px, на узком окне доска прокручивается), своя или узкая полоска у свёрнутой.
@@ -234,9 +266,10 @@ pub(super) fn board(app: &Rc<App>) -> Widget {
         .hscrollbar_policy(gtk4::PolicyType::Automatic)
         .vscrollbar_policy(gtk4::PolicyType::Never)
         .build();
-    if columns.is_empty() && !edit {
-        let stack = column(8);
-        stack.append(&offer_template(app));
+    if columns.is_empty() && !edit && (shown.is_empty() || app.page_name() == "tasks") {
+        // задачи без колонки остаются доступны: их колонка «Без колонки» показывается под пустым состоянием
+        let stack = column(12);
+        stack.append(&no_columns(app));
         stack.append(&scroll);
         return stack.upcast();
     }
@@ -757,6 +790,17 @@ fn close_edit(app: &App) {
 }
 
 /// Открыть правку задачи на странице «Задачи»: поля берутся из задачи и живут в черновиках.
+/// Проекты стола, на которые можно сослаться из записи: (номер, название). Записи без номера пропускаются.
+pub(crate) fn project_choices(app: &App) -> Vec<(String, String)> {
+    log::trace!("desk:pages/tasks::project_choices");
+    app.call("projects", json!({}))
+        .ok()
+        .map(|p| {
+            p["items"].as_array().into_iter().flatten().map(|i| (text_of(i, "id"), text_of(i, "name"))).filter(|p| !p.0.is_empty() && !p.1.is_empty()).collect()
+        })
+        .unwrap_or_default()
+}
+
 pub fn edit(app: &Rc<App>, task: &Value) {
     log::debug!("desk:pages/tasks::edit({})", [chernila_core::journal::arg_json("task", task)].join(", "));
     app.clear_drafts(&EDIT_DRAFTS);
@@ -769,7 +813,7 @@ pub fn edit(app: &Rc<App>, task: &Value) {
         drafts.insert("te-column".into(), text_of(task, "column"));
         drafts.insert("te-tags".into(), tags);
         drafts.insert("te-desc".into(), text_of(task, "description"));
-        drafts.insert("te-project".into(), text_of(task, "project"));
+        drafts.insert("te-project".into(), text_of(task, "project_id"));
         drafts.insert("te-priority".into(), text_of(task, "priority"));
         drafts.insert("te-kind".into(), text_of(task, "kind"));
         drafts.insert("te-repeat".into(), text_of(task, "repeat"));
@@ -804,7 +848,6 @@ fn edit_form(app: &Rc<App>, task: &Value) -> gtk4::Box {
     }));
 
     let title = input(app, "te-title", "Название задачи", None);
-    let project = input(app, "te-project", "название проекта", None);
     let due = input(app, "te-due", "2026-12-31 18:00", None);
     let tags = input(app, "te-tags", "теги: #проект #клиент", None);
     let reminders = input(app, "te-reminders", "60, 15, 0 · «нет»", None);
@@ -828,6 +871,17 @@ fn edit_form(app: &Rc<App>, task: &Value) -> gtk4::Box {
     let a = app.clone();
     place.connect_selected_notify(move |p| {
         a.drafts.borrow_mut().insert("te-column".into(), ids.get(p.selected() as usize).cloned().unwrap_or_default());
+        save_task_draft(&a);
+    });
+    // проект выбирается из зарегистрированных: в записи хранится его номер, название подтягивается при чтении
+    let choices = project_choices(app);
+    let project_names: Vec<&str> = std::iter::once("Без проекта").chain(choices.iter().map(|p| p.1.as_str())).collect();
+    let project = gtk4::DropDown::new(Some(StringList::new(&project_names)), gtk4::Expression::NONE);
+    project.set_selected(choices.iter().position(|p| p.0 == app.draft("te-project")).map_or(0, |i| i as u32 + 1));
+    let a = app.clone();
+    project.connect_selected_notify(move |p| {
+        let id = (p.selected() as usize).checked_sub(1).and_then(|i| choices.get(i)).map(|c| c.0.clone()).unwrap_or_default();
+        a.drafts.borrow_mut().insert("te-project".into(), id);
         save_task_draft(&a);
     });
     const LEVELS: [&str; 3] = ["", "low", "high"];
@@ -968,7 +1022,7 @@ fn edit_form(app: &Rc<App>, task: &Value) -> gtk4::Box {
         let words: Vec<String> = regex::Regex::new(r"[\p{L}\d_-]+").unwrap().find_iter(&a.draft("te-tags")).map(|m| m.as_str().to_lowercase()).collect();
         a.set_flag("task-fresh", "");
         let mut args = a.in_space(json!({"task": id, "expected": serde_json::from_str::<Value>(&a.draft("te-expected")).unwrap_or_default(), "title": a.draft("te-title"), "column": a.draft("te-column"), "due": stamp, "tags": words,
-            "description": a.draft("te-desc"), "project": a.draft("te-project"), "priority": a.draft("te-priority"), "kind": a.draft("te-kind"), "repeat": a.draft("te-repeat"), "reminders": a.draft("te-reminders"), "done": a.draft("te-done") == "true"}));
+            "description": a.draft("te-desc"), "project_id": a.draft("te-project"), "priority": a.draft("te-priority"), "kind": a.draft("te-kind"), "repeat": a.draft("te-repeat"), "reminders": a.draft("te-reminders"), "done": a.draft("te-done") == "true"}));
         // отсрочка применяется вместе с остальной формой: отдельная запись устарила бы снимок «expected»
         if let Ok(minutes) = a.draft("te-snooze").parse::<i64>() {
             args["snooze"] = json!(minutes);

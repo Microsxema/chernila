@@ -21,6 +21,9 @@ pub fn new_note(app: &Rc<App>) {
 }
 
 /// Страница «Заметки»: создание первой заметки или список с открытой заметкой.
+/// Ширина окна, при которой список заметок и сама заметка не помещаются рядом.
+const NARROW_NOTES: i32 = 1100;
+
 pub fn page(app: &Rc<App>) -> Widget {
     let data = app.data.borrow().clone();
     let notes = data["notes"].as_array().cloned().unwrap_or_default();
@@ -35,10 +38,13 @@ pub fn page(app: &Rc<App>) -> Widget {
         let a = app.clone();
         head.append(&section_add("Новая заметка", move || new_note(&a)));
         empty.append(&head);
-        let title = label("Заметок пока нет");
-        title.add_css_class("muted");
-        title.set_xalign(0.0);
-        empty.append(&title);
+        let a = app.clone();
+        empty.append(&super::common::empty_state(
+            "Заметок пока нет",
+            Some(super::common::EmptyAction {
+                icon: Some(crate::icons::ADD), label: "Новая заметка".into(), on_click: Box::new(move || new_note(&a))
+            }),
+        ));
         return empty.upcast();
     };
 
@@ -71,15 +77,22 @@ pub fn page(app: &Rc<App>) -> Widget {
         b.connect_clicked(move |_| a.open_note(&name));
         list.append(&b);
     }
+    // в узком окне список лежит над заметкой: рядом они не помещаются и выталкивают страницу за край окна
+    let narrow = app.window.width() < NARROW_NOTES;
     let side = ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk4::PolicyType::Never).build();
-    side.set_size_request(280, -1);
+    if narrow {
+        side.set_size_request(-1, 150);
+    } else {
+        side.set_size_request(280, -1);
+    }
     side.add_css_class("panel-box");
 
     let view = column(10);
     view.add_css_class("panel-box");
     view.set_hexpand(true);
     view.append(&body(app, note));
-    let body = row(16);
+    let body = if narrow { column(12) } else { row(16) };
+    view.set_vexpand(true);
     body.append(&side);
     body.append(&view);
     // заголовок со счётчиком и «＋» над списком и заметкой
@@ -151,9 +164,11 @@ fn body(app: &Rc<App>, note: &Value) -> gtk4::Box {
         a.editing.set(true);
         a.render();
     });
-    let image = crate::icons::icon_button(crate::icons::ADD, "Картинка из буфера");
+    let narrow = app.window.width() < NARROW_NOTES;
+    let image = crate::icons::icon_button(crate::icons::ADD, if narrow { "" } else { "Картинка из буфера" });
     image.add_css_class("mode");
     image.set_tooltip_text(Some("Вставить картинку из буфера обмена"));
+    image.update_property(&[gtk4::accessible::Property::Label("Картинка из буфера")]);
     let a = app.clone();
     image.connect_clicked(move |_| insert_image(&a, None));
     let (a, n) = (app.clone(), name.clone());

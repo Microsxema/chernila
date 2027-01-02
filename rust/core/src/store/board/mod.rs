@@ -39,6 +39,7 @@ impl Store {
         if parsed.title.is_empty() {
             return Err(Problem::new("Пустая задача"));
         }
+        let fields = &self.with_project_id(fields)?;
         let settings = self.columns(space)?;
         let column = fields.get("column").and_then(Value::as_str).unwrap_or(first_column(&settings));
         if column != CALENDAR_ONLY && !column.is_empty() && !settings.iter().any(|c| id_of(c) == column) {
@@ -55,6 +56,7 @@ impl Store {
         })?;
         apply_patch(&mut task, fields, &settings)?;
         add_default_tags(&mut task, &settings, column);
+        add_tags(&mut task, &self.space_tags(space)?);
         let mut items = self.tasks(space)?;
         items.push(task.clone());
         self.save_tasks(writer.as_ref(), space, &items)?;
@@ -65,14 +67,78 @@ impl Store {
     pub fn update_task(&self, space: &str, task: &str, fields: &Obj) -> Result<()> {
         log::debug!("core:store/board::update_task({})", [crate::journal::arg("space", &space), crate::journal::arg("task", &task)].join(", "));
         let writer = self.writer()?;
+        let fields = self.with_project_id(fields)?;
         let mut items = self.tasks(space)?;
         let columns = self.columns(space)?;
         let item = items.iter_mut().find(|t| id_of(t) == task).ok_or_else(|| Problem::new("Задача удалена"))?;
-        if fields.get("expected").is_some_and(|snapshot| snapshot != item) {
+        // снимок снят с прочитанной задачи, где название проекта добавлено при чтении; в файле его нет
+        let unchanged = |snapshot: &Value| {
+            let mut snapshot = snapshot.clone();
+            if let Some(map) = snapshot.as_object_mut() {
+                map.shift_remove("project");
+            }
+            snapshot == *item
+        };
+        if fields.get("expected").is_some_and(|snapshot| !unchanged(snapshot)) {
             return Err(Problem::new("Задача изменилась. Обновите данные перед сохранением"));
         }
-        apply_patch(item, fields, &columns)?;
+        apply_patch(item, &fields, &columns)?;
         self.save_tasks(writer.as_ref(), space, &items)
+    }
+
+    /// Проекты с постоянным номером: (номер, название). Записи без номера на них сослаться не могут.
+    pub fn project_pairs(&self) -> Result<Vec<(String, String)>> {
+        log::trace!("core:store/board::project_pairs");
+        Ok(self.list(&Key::Projects)?.iter().filter(|p| !id_of(p).is_empty()).map(|p| (id_of(p).to_owned(), text_of(p, "name"))).collect())
+    }
+
+    /// Проект из правки сводится к номеру: `project_id` проверяется, `project` (название) ищется без учёта регистра.
+    /// Неизвестный проект — ошибка; пустое значение снимает проект.
+    fn with_project_id(&self, fields: &Obj) -> Result<Obj> {
+        log::trace!("core:store/board::with_project_id");
+        if !fields.contains_key("project") && !fields.contains_key("project_id") {
+            return Ok(fields.clone());
+        }
+        let projects = self.project_pairs()?;
+        let by_id = fields.get("project_id").map(pystr).unwrap_or_default();
+        let by_name = fields.get("project").map(pystr).unwrap_or_default();
+        let (by_id, by_name) = (by_id.trim(), by_name.trim());
+        let id = if !by_id.is_empty() {
+            projects.iter().find(|p| p.0 == by_id).map(|p| p.0.clone()).ok_or_else(|| Problem::new("Проект не найден"))?
+        } else if !by_name.is_empty() {
+            projects
+                .iter()
+                .find(|p| p.1.to_lowercase() == by_name.to_lowercase())
+                .map(|p| p.0.clone())
+                .ok_or_else(|| Problem::new(format!("Проект «{by_name}» не найден")))?
+        } else {
+            String::new()
+        };
+        let mut out = fields.clone();
+        out.shift_remove("project");
+        out.insert("project_id".into(), id.into());
+        Ok(out)
+    }
+
+    /// Добавить к делам название проекта по номеру (поле `project` только для чтения: в файл оно не пишется).
+    /// Проект, которого больше нет, название не получает.
+    pub(crate) fn name_projects(&self, tasks: &mut [Value]) -> Result<()> {
+        log::trace!("core:store/board::name_projects({})", [crate::journal::arg("tasks", &tasks.len())].join(", "));
+        if !tasks.iter().any(|t| !text_of(t, "project_id").is_empty()) {
+            return Ok(());
+        }
+        let projects = self.list(&Key::Projects)?;
+        for task in tasks {
+            let Some(project) = projects.iter().find(|p| !id_of(p).is_empty() && id_of(p) == text_of(task, "project_id")) else { continue };
+            set(task, "project", project["name"].clone());
+            // теги проекта действуют и на его задачи: в файле задачи их нет, они лишь добавляются при чтении
+            let own = norm_tags(task.get("tags").unwrap_or(&Value::Null));
+            let inherited: Vec<String> = norm_tags(project.get("tags").unwrap_or(&Value::Null)).into_iter().filter(|t| !own.contains(t)).collect();
+            if !inherited.is_empty() {
+                set(task, "inherited_tags", tags_value(inherited));
+            }
+        }
+        Ok(())
     }
 
     /// Колонки доски задач. Нет файла (данные старой версии) — шаблон; файл с `[]` означает, что колонок нет.

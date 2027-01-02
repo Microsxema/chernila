@@ -14,6 +14,7 @@ pub enum Key {
     Operation(uuid::Uuid),
     Spaces,
     Views,
+    Tags,
     Wishes,
     Debts,
     Tasks(String),
@@ -55,12 +56,12 @@ pub fn operation_id() -> String {
 struct Schema {
     version: u32,
 }
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 pub fn check_version(repo: &dyn Repository) -> Result<bool> {
     let Some(bytes) = repo.get(&Key::Schema)? else { return Ok(false) };
     let schema: Schema = serde_json::from_slice(&bytes)?;
     if schema.version < VERSION {
-        return Err(crate::Problem::new(format!("Данные версии {} нужно перенести на версию {VERSION}: запустите chernila-migrate", schema.version)));
+        return Err(crate::Problem::new(format!("Данные версии {} устарели: откройте папку данных заново (старые данные будут удалены)", schema.version)));
     }
     if schema.version != VERSION {
         return Err(crate::Problem::new(format!("Неподдерживаемая версия данных {}", schema.version)));

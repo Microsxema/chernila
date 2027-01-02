@@ -96,6 +96,7 @@ struct SearchTask<'a> {
     column: &'a str,
     done: bool,
     tags: Vec<&'a str>,
+    inherited_tags: Vec<&'a str>,
 }
 /// Подходит ли дело под одно слово запроса.
 fn matches_token(t: &SearchTask, token: &str, today: chrono::NaiveDate, now: NaiveDateTime) -> bool {
@@ -103,7 +104,8 @@ fn matches_token(t: &SearchTask, token: &str, today: chrono::NaiveDate, now: Nai
     let due = t.due;
     let date = due.get(..10).unwrap_or("").to_string();
     let done = t.done;
-    let tags: Vec<String> = t.tags.iter().map(|x| x.to_lowercase()).collect();
+    // свои теги и теги проекта: выборка по тегу находит и то, и другое
+    let tags: Vec<String> = t.tags.iter().chain(&t.inherited_tags).map(|x| x.to_lowercase()).collect();
     let day = |n: u64| today.checked_add_days(chrono::Days::new(n)).map(|d| d.to_string()).unwrap_or_default();
     let kind = match t.kind {
         "reminder" => "напоминание",

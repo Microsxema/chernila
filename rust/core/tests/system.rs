@@ -159,6 +159,11 @@ fn system_calls() {
     let file = s.call("invoice", &json!({"client": client})).unwrap();
     assert!(std::fs::read_to_string(file.as_str().unwrap()).unwrap().contains("Итого: 1.5 ч — 3 000 ₽"));
     assert!(refused(s.call("invoice", &json!({"client": client}))));
+    // в данных путь к счёту записан от домашней папки, при чтении раскрывается обратно
+    let stored = std::fs::read_to_string(root.join("work.json")).unwrap();
+    assert!(stored.contains("\"file\": \"~/") && !stored.contains(home.to_str().unwrap()), "{stored}");
+    let reopened = System::new(&root);
+    assert!(reopened.call("work", &json!({})).is_ok());
     assert!(refused(s.call("client_remove", &json!({"client": client}))));
 
     // теги в системной части

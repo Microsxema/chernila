@@ -66,7 +66,7 @@ impl Change {
         match parts.as_slice() {
             [name] if name.strip_prefix(".op-").and_then(|s| s.strip_suffix(".tmp")).is_some_and(|s| uuid::Uuid::parse_str(s).is_ok()) => Ok(path),
             ["invoices", name] if name.ends_with(".md") => Ok(path),
-            ["schema.json" | "spaces.json" | "views.json" | "projects.json" | "work.json" | "servers.json" | "tunnels.json" | "debts.json"]
+            ["schema.json" | "spaces.json" | "views.json" | "tags.json" | "projects.json" | "work.json" | "servers.json" | "tunnels.json" | "debts.json"]
             | ["wishlist", "items.json"]
             | ["spaces", _, "tasks.json" | "columns.json" | "zones.json" | "stickers.json" | "pins.json" | "canvas.json"] => Ok(path),
             ["spaces", _, "notes", name] if name.ends_with(".md") => Ok(path),
@@ -172,6 +172,7 @@ mod tests {
             Change { path: "spaces/demo/tasks.json".into(), before: Some("[]".into()), after: "[{}]".into() },
         ];
         fs::create_dir_all(root.join("spaces/demo")).unwrap();
+        fs::write(root.join("schema.json"), "{\"version\": 4}").unwrap();
         fs::write(root.join(JOURNAL), serde_json::to_vec(&changes).unwrap()).unwrap();
         fs::write(root.join("debts.json"), "[{}]").unwrap();
         fs::write(root.join("spaces/demo/columns.json"), "[]").unwrap();

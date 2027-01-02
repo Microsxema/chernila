@@ -60,9 +60,9 @@ pub fn settings_layout(nav: &[Button], narrow: bool) -> (GBox, GBox) {
 pub fn section_header(title: &str, actions: &[&Button]) -> GBox {
     log::trace!("desk:pages/settings_ui::section_header({})", [chernila_core::journal::arg("title", &title)].join(", "));
     let header = row(8);
-    header.add_css_class("section-head");
+    header.add_css_class("settings-head");
     let name = Label::new(Some(title));
-    name.add_css_class("section-title");
+    name.add_css_class("settings-title");
     name.set_valign(Align::Center);
     name.set_xalign(0.0);
     header.append(&name);

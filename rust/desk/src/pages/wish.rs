@@ -124,6 +124,17 @@ pub fn page(app: &Rc<App>) -> Widget {
     hint.set_justify(gtk4::Justification::Center);
     page.append(&hint);
 
+    if shown.is_empty() {
+        // пустой вишлист или пустой фильтр: одна строка и, если нечего фильтровать, действие
+        let action = (filter == "all").then(|| {
+            let a = app.clone();
+            super::common::EmptyAction {
+                icon: Some(crate::icons::ADD), label: "Добавить без картинки".into(), on_click: Box::new(move || add_wish(&a, None))
+            }
+        });
+        page.append(&super::common::empty_state(if filter == "all" { "Вишлист пока пуст" } else { "В этом разделе пока ничего нет" }, action));
+        return page.upcast();
+    }
     let inner = column(10);
     let (shelf, rest): (Vec<&Value>, Vec<&Value>) = shown.iter().copied().partition(|w| on_shelf(w));
     inner.append(&covers(app, &rest));

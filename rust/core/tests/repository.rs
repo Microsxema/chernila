@@ -11,6 +11,7 @@ use std::time::SystemTime;
 
 #[derive(Default)]
 struct Memory {
+    reject_batch: std::sync::atomic::AtomicBool,
     documents: Mutex<HashMap<Key, Vec<u8>>>,
     writer: Mutex<()>,
 }
@@ -49,6 +50,10 @@ impl WriteSession for Session<'_> {
         Ok(())
     }
     fn commit(&self, changes: Vec<(Key, String)>) -> Result<()> {
+        if self.db.reject_batch.load(std::sync::atomic::Ordering::Relaxed) {
+            assert_eq!(changes.len(), 2);
+            return Err(chernila_core::Problem::new("Сбой записи группы"));
+        }
         self.db.documents.lock().unwrap().extend(changes.into_iter().map(|(key, text)| (key, text.into_bytes())));
         Ok(())
     }
@@ -111,4 +116,21 @@ fn billing_connections_projects_and_invoices_are_portable() {
     assert!(mem.get(&Key::Projects).unwrap().is_some());
     assert_eq!(mem.documents.lock().unwrap().keys().filter(|k| matches!(k, Key::Invoice(_))).count(), 1);
     assert!(!root.exists());
+}
+
+#[test]
+fn rejected_project_batch_preserves_project_and_task() {
+    let mem = Arc::new(Memory::default());
+    let dir = tempfile::tempdir().unwrap();
+    let db = Store::with_repository(dir.path(), mem.clone()).unwrap();
+    let sys = chernila_core::system::System::with_repository(dir.path(), mem.clone());
+    let sid = db.spaces().unwrap()[0]["id"].as_str().unwrap().to_owned();
+    mem.writer().unwrap().put(&Key::Projects, br#"[{"id":"p1","name":"Demo","path":"~/demo","tags":[]}]"#).unwrap();
+    let task = db.add_task(&sid, "Проверка", None).unwrap();
+    db.update_task(&sid, task["id"].as_str().unwrap(), json!({"project_id":"p1"}).as_object().unwrap()).unwrap();
+    let before = mem.documents.lock().unwrap().clone();
+    mem.reject_batch.store(true, std::sync::atomic::Ordering::Relaxed);
+    let error = sys.call("project_remove", &json!({"project_id":"p1"})).unwrap_err();
+    assert!(error.to_string().contains("Сбой записи группы"));
+    assert_eq!(*mem.documents.lock().unwrap(), before);
 }

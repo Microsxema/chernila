@@ -7,6 +7,9 @@ struct Workspace {
     name: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     color: String,
+    /// Теги по умолчанию: получают новые записи пространства.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    tags: Vec<String>,
     #[serde(flatten)]
     extra: Obj,
 }
@@ -36,7 +39,8 @@ impl Store {
             return Err(Problem::new("Пустое название"));
         }
         let mut items = self.workspaces()?;
-        let record = Workspace { id: crate::entity::EntityId::generate(), name, color: COLORS[items.len() % COLORS.len()].into(), extra: Obj::new() };
+        let record =
+            Workspace { id: crate::entity::EntityId::generate(), name, color: COLORS[items.len() % COLORS.len()].into(), tags: Vec::new(), extra: Obj::new() };
         let item = serde_json::to_value(&record)?;
         let id = record.id.as_str().to_owned();
         items.push(record);
@@ -69,6 +73,16 @@ impl Store {
         for item in items.iter_mut().filter(|i| i.id.as_str() == space) {
             item.color = color.into();
         }
+        self.write(writer.as_ref(), &Key::Spaces, &items)
+    }
+
+    /// Задать теги по умолчанию пространства: слова через пробел или запятую, как в других местах; пустой список убирает их.
+    pub fn set_space_tags(&self, space: &str, tags: &Value) -> Result<()> {
+        log::debug!("core:store/workspace::set_space_tags({})", [crate::journal::arg("space", &space), crate::journal::arg_json("tags", tags)].join(", "));
+        let writer = self.writer()?;
+        let mut items = self.workspaces()?;
+        let item = items.iter_mut().find(|i| i.id.as_str() == space).ok_or_else(|| Problem::new("Пространство не найдено"))?;
+        item.tags = norm_tags(tags);
         self.write(writer.as_ref(), &Key::Spaces, &items)
     }
 }

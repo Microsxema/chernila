@@ -206,3 +206,79 @@ fn task_can_be_moved_to_no_column_and_to_calendar_only() {
         assert_eq!(now["column"], expected);
     }
 }
+
+#[test]
+fn project_is_stored_by_id_and_named_on_read() {
+    let (dir, db, space) = fixture();
+    let projects = dir.path().join("projects.json");
+    fs::write(&projects, r#"[{"id":"p1","name":"Demo.Catalog","path":"/srv/demo-catalog","tags":[]},{"name":"Без номера","path":"/srv/x","tags":[]}]"#)
+        .unwrap();
+    // название без учёта регистра сводится к номеру; в файле только номер
+    let fields = json!({"project": "demo.catalog"});
+    let task = db.add_task_with(&space, "Задача", None, fields.as_object().unwrap()).unwrap();
+    assert_eq!(task["project_id"], "p1");
+    assert!(task.get("project").is_none());
+    let stored = &db.tasks(&space).unwrap()[0];
+    assert_eq!(stored["project_id"], "p1");
+    assert!(stored.get("project").is_none());
+    // чтение добавляет название, доска и состояние одинаковы
+    assert_eq!(db.board().unwrap()[0]["project"], "Demo.Catalog");
+    assert_eq!(db.state(&space).unwrap()["tasks"][0]["project"], "Demo.Catalog");
+    // переименование проекта видно сразу, задача не менялась
+    fs::write(&projects, r#"[{"id":"p1","name":"Новое имя","path":"/srv/demo-catalog","tags":[]}]"#).unwrap();
+    assert_eq!(db.board().unwrap()[0]["project"], "Новое имя");
+    // снимок «expected» с названием проекта не считается изменением
+    let snapshot = db.board().unwrap()[0].clone();
+    let mut expected = snapshot.as_object().unwrap().clone();
+    for key in ["space", "sheet"] {
+        expected.shift_remove(key);
+    }
+    let id = task["id"].as_str().unwrap();
+    db.update_task(&space, id, json!({"expected": expected, "title": "Новое название"}).as_object().unwrap()).unwrap();
+    // неизвестный проект и проект без номера — ошибка, задача не меняется
+    for bad in [json!({"project_id": "нет"}), json!({"project": "Нет такого"}), json!({"project": "Без номера"})] {
+        assert!(db.update_task(&space, id, bad.as_object().unwrap()).is_err(), "{bad}");
+    }
+    assert_eq!(db.tasks(&space).unwrap()[0]["project_id"], "p1");
+    // удалённый проект: номер остаётся, названия нет; пустое значение снимает проект
+    fs::write(&projects, "[]").unwrap();
+    assert!(db.board().unwrap()[0].get("project").is_none());
+    db.update_task(&space, id, json!({"project_id": ""}).as_object().unwrap()).unwrap();
+    assert!(db.tasks(&space).unwrap()[0].get("project_id").is_none());
+}
+
+#[test]
+fn removing_project_releases_tasks_across_spaces_and_rejects_stale_ids() {
+    let (dir, db, space) = fixture();
+    let other = db.add_space("Другое").unwrap()["id"].as_str().unwrap().to_owned();
+    let sys = chernila_core::system::System::new(dir.path());
+    let file = dir.path().join("projects.json");
+    let keep = json!({"id":"p2","name":"Два","path":"~/demo","tags":[],"extra":42});
+    fs::write(&file, json!([{"id":"p1","name":"Один","path":"/srv/a","tags":[]}, keep]).to_string()).unwrap();
+    for sid in [&space, &other] {
+        for id in ["p1", "p2"] {
+            let task = db.add_task(sid, id, None).unwrap();
+            db.update_task(sid, task["id"].as_str().unwrap(), json!({"project_id":id}).as_object().unwrap()).unwrap();
+        }
+    }
+    let remove = || sys.call("project_remove", &json!({"project_id":"p1"}));
+    let broken = dir.path().join("spaces").join(&other).join("tasks.json");
+    let original = fs::read(&broken).unwrap();
+    let before = db.tasks(&space).unwrap();
+    let projects = fs::read(&file).unwrap();
+    fs::write(&broken, "[").unwrap();
+    assert!(remove().is_err());
+    assert_eq!(fs::read(&file).unwrap(), projects);
+    assert_eq!(db.tasks(&space).unwrap(), before);
+    fs::write(&broken, original).unwrap();
+    remove().unwrap();
+    assert!(remove().is_err());
+    assert!(sys.call("project_remove", &json!({"path":"~/demo"})).is_err());
+    assert_eq!(serde_json::from_slice::<Value>(&fs::read(file).unwrap()).unwrap(), json!([keep]));
+    for sid in [&space, &other] {
+        let tasks = db.tasks(sid).unwrap();
+        assert_eq!(tasks.len(), 2);
+        assert!(tasks.iter().find(|t| t["title"] == "p1").unwrap().get("project_id").is_none());
+        assert_eq!(tasks.iter().find(|t| t["title"] == "p2").unwrap()["project_id"], "p2");
+    }
+}

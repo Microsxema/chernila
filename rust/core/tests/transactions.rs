@@ -32,16 +32,17 @@ fn payment_is_applied_once_across_clients_restart_and_retry() {
 }
 
 #[test]
-fn migration_preserves_legacy_bytes_and_future_version_blocks_existing_writers() {
+fn current_data_keeps_its_bytes_and_future_version_blocks_existing_writers() {
     let dir = tempfile::tempdir().unwrap();
     let spaces = dir.path().join("spaces.json");
     let schema = dir.path().join("schema.json");
+    fs::write(&schema, r#"{"version":4}"#).unwrap();
     fs::write(&spaces, r#"[{"id":"s","name":"A","extension":123}]"#).unwrap();
     let before = fs::read(&spaces).unwrap();
     let api = Api::new(dir.path()).unwrap();
     assert_eq!(fs::read(&spaces).unwrap(), before);
     let manifest: serde_json::Value = serde_json::from_str(&fs::read_to_string(&schema).unwrap()).unwrap();
-    assert_eq!(manifest["version"], 3);
+    assert_eq!(manifest["version"], 4);
     let sys = System::new(dir.path());
     for value in [r#"{"version":500}"#, "bad"] {
         fs::write(&schema, value).unwrap();

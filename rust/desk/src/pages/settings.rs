@@ -167,23 +167,6 @@ fn muted(text: &str) -> gtk4::Label {
     l.add_css_class("muted");
     l
 }
-
-/// Заголовок блока: заглавными буквами, мелким шрифтом.
-fn head(text: &str) -> gtk4::Label {
-    log::trace!("desk:pages/settings::head({})", [chernila_core::journal::arg("text", &text)].join(", "));
-    let l = label(&text.to_uppercase());
-    l.add_css_class("head4");
-    l.set_margin_start(0);
-    l
-}
-
-/// Блок настроек: карточка с заголовком и строками.
-fn block() -> GBox {
-    let b = column(8);
-    b.add_css_class("block");
-    b
-}
-
 /// Поле ввода с подсказкой, растягивается по ширине.
 fn field(text: &str, placeholder: &str) -> Entry {
     log::trace!(
@@ -533,6 +516,25 @@ fn spaces_view(app: &Rc<App>) -> Widget {
         info.add_css_class("pref-value");
         info.set_margin_top(10);
         card.append(&info);
+        // теги по умолчанию: их получают все новые записи пространства
+        let defaults = row(12);
+        defaults.set_margin_top(10);
+        let tags_now = s["tags"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|t| format!("#{t}")).collect::<Vec<_>>().join(" ");
+        let tags = field(&tags_now, "теги новых записей: #работа #клиент");
+        let save_tags: Rc<dyn Fn()> = {
+            let (a, id, tags) = (app.clone(), id.clone(), tags.clone());
+            Rc::new(move || {
+                run(&a, "space_tags", json!({"space": id, "tags": tags.text().to_string()}), Some("Теги по умолчанию сохранены"), |a, _| a.redraw_page())
+            })
+        };
+        let st = save_tags.clone();
+        on_enter(&tags, move || st());
+        defaults.append(&tags);
+        let save_button = soft("Сохранить теги");
+        save_button.set_valign(Align::Center);
+        save_button.connect_clicked(move |_| save_tags());
+        defaults.append(&save_button);
+        card.append(&defaults);
         let dots = row(6);
         dots.set_margin_top(10);
         for color in &colors {
@@ -632,8 +634,7 @@ fn behavior_view(app: &Rc<App>, holder: &GBox) {
 
 /// Страница «Теги»: все теги по всем разделам, переименование и объединение, переход ко всему помеченному.
 pub fn tags_page(app: &Rc<App>) -> Widget {
-    let holder = column(12);
-    holder.set_hexpand(true);
+    let holder = ui::cards();
     tags_view(app, &holder);
     ScrolledWindow::builder().child(&holder).hexpand(true).vexpand(true).hscrollbar_policy(gtk4::PolicyType::Never).overlay_scrolling(false).build().upcast()
 }
@@ -643,21 +644,59 @@ fn tags_view(app: &Rc<App>, holder: &GBox) {
     let spaces: Vec<(String, String)> = app.data.borrow()["spaces"].as_array().into_iter().flatten().map(|s| (text_of(s, "id"), text_of(s, "name"))).collect();
     let (backend, holder, app) = (app.backend.clone(), holder.clone(), app.clone());
     glib::spawn_future_local(async move {
-        let table = gio::spawn_blocking(move || search::tag_table(&backend, &spaces)).await.unwrap_or_default();
+        let (table, registry) = gio::spawn_blocking(move || {
+            let registry = backend.call("tags", &json!({})).ok().and_then(|v| v.as_array().cloned()).unwrap_or_default();
+            (search::tag_table(&backend, &spaces), registry)
+        })
+        .await
+        .unwrap_or_default();
         if holder.root().is_none() {
             return;
         }
         crate::app::clear(&holder);
-        let b = block();
-        b.append(&head(&format!("теги · {}", table.len())));
-        let hint = muted("Тег связывает объекты из разных разделов. Нажмите на него, чтобы увидеть всё помеченное. Если новое имя уже есть, теги объединятся.");
+        // реестр и использование вместе: тег из реестра без записей тоже виден, тег из записей без реестра — тоже
+        let described: std::collections::HashMap<String, String> = registry.iter().map(|t| (text_of(t, "name"), text_of(t, "description"))).collect();
+        let mut rows: Vec<(String, Vec<(&'static str, usize)>)> = table.clone();
+        for name in described.keys() {
+            if !rows.iter().any(|r| &r.0 == name) {
+                rows.push((name.clone(), Vec::new()));
+            }
+        }
+        rows.sort_by(|a, b| {
+            let (x, y): (usize, usize) = (a.1.iter().map(|k| k.1).sum(), b.1.iter().map(|k| k.1).sum());
+            y.cmp(&x).then(a.0.cmp(&b.0))
+        });
+        let hint = muted("Тег связывает объекты из разных разделов. Нажмите на него, чтобы увидеть всё помеченное. Если новое имя уже есть, теги объединятся. Теги проекта действуют и на его задачи; теги по умолчанию пространства задаются в настройках пространства.");
         hint.set_wrap(true);
         hint.set_xalign(0.0);
-        hint.set_margin_bottom(4);
-        b.append(&hint);
-        for (tag, kinds) in &table {
-            let line = row(8);
-            line.add_css_class("line");
+        hint.add_css_class("pref-value");
+        holder.append(&hint);
+        // новый тег с описанием: появляется в реестре, даже пока его никто не использует
+        let add_card = ui::settings_card();
+        let add = row(8);
+        let new_name = field("", "новый тег");
+        new_name.set_hexpand(false);
+        new_name.set_width_chars(16);
+        let new_note = field("", "описание");
+        let create = main_button("Добавить");
+        let (a, n, d) = (app.clone(), new_name.clone(), new_note.clone());
+        create.connect_clicked(move |_| {
+            run(&a, "tag_save", json!({"name": n.text().to_string(), "description": d.text().to_string()}), Some("Тег добавлен"), |a, _| {
+                a.redraw_page()
+            });
+        });
+        add.append(&new_name);
+        add.append(&new_note);
+        add.append(&create);
+        add_card.append(&add);
+        holder.append(&add_card);
+        let list = ui::settings_card();
+        let narrow = app.window.width() < 1000;
+        for (tag, kinds) in &rows {
+            let line = column(6);
+            line.set_margin_top(10);
+            line.set_margin_bottom(10);
+            let top = row(8);
             let chip = button(&format!("#{tag}"));
             chip.add_css_class("chip");
             let (a, t) = (app.clone(), tag.clone());
@@ -665,12 +704,22 @@ fn tags_view(app: &Rc<App>, holder: &GBox) {
                 a.set_flag("q", &format!("#{t}"));
                 a.show("search");
             });
-            line.append(&chip);
-            let what = muted(&kinds.iter().map(|(k, n)| format!("{k}: {n}")).collect::<Vec<_>>().join(" · "));
+            top.append(&chip);
+            let what = muted(&if kinds.is_empty() {
+                "не используется".to_string()
+            } else {
+                kinds.iter().map(|(k, n)| format!("{k}: {n}")).collect::<Vec<_>>().join(" · ")
+            });
             what.set_hexpand(true);
-            line.append(&what);
+            top.append(&what);
+            let edit = if narrow {
+                line.append(&top);
+                row(8)
+            } else {
+                top
+            };
             let to = field(tag, "");
-            to.set_hexpand(false);
+            to.set_hexpand(narrow);
             to.set_width_chars(16);
             let rename: Rc<dyn Fn()> = {
                 let (a, old, to) = (app.clone(), tag.clone(), to.clone());
@@ -697,16 +746,48 @@ fn tags_view(app: &Rc<App>, holder: &GBox) {
             };
             let r = rename.clone();
             on_enter(&to, move || r());
-            line.append(&to);
+            edit.append(&to);
             let ok = soft("переименовать");
             ok.connect_clicked(move |_| rename());
-            line.append(&ok);
-            b.append(&line);
+            edit.append(&ok);
+            line.append(&edit);
+
+            // описание живёт в реестре; пустое описание тоже сохраняет тег в реестре
+            let bottom = row(8);
+            let note = field(described.get(tag).map_or("", String::as_str), "описание тега");
+            let save: Rc<dyn Fn()> =
+                {
+                    let (a, tag, note) = (app.clone(), tag.clone(), note.clone());
+                    Rc::new(move || {
+                        run(&a, "tag_save", json!({"name": tag, "description": note.text().to_string()}), Some("Описание сохранено"), |a, _| a.redraw_page())
+                    })
+                };
+            let s = save.clone();
+            on_enter(&note, move || s());
+            bottom.append(&note);
+            let save_button = soft("сохранить описание");
+            save_button.connect_clicked(move |_| save());
+            bottom.append(&save_button);
+            if described.contains_key(tag) {
+                let (a, tag) = (app.clone(), tag.clone());
+                let forget = soft("убрать из реестра");
+                forget.connect_clicked(move |_| {
+                    run(&a, "tag_delete", json!({"name": tag}), Some("Тег убран из реестра"), |a, _| a.redraw_page())
+                });
+                bottom.append(&forget);
+            }
+            line.append(&bottom);
+            if list.first_child().is_some() {
+                list.append(&ui::rule());
+            }
+            list.append(&line);
         }
-        if table.is_empty() {
-            b.append(&muted("Тегов пока нет: добавьте #тег к задаче, заметке, желанию, долгу, серверу или проекту."));
+        if rows.is_empty() {
+            holder.append(&super::common::empty_state("Тегов пока нет: добавьте #тег к задаче, заметке, желанию, долгу, серверу или проекту", None));
+        } else {
+            holder.append(&ui::group_title(&format!("Все теги · {}", rows.len())));
+            holder.append(&list);
         }
-        holder.append(&b);
     });
 }
 

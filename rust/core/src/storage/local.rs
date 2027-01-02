@@ -35,6 +35,7 @@ fn path(root: &Path, key: &Key) -> Result<PathBuf> {
         Operation(id) => root.join(format!(".op-{id}.tmp")),
         Spaces => root.join("spaces.json"),
         Views => root.join("views.json"),
+        Tags => root.join("tags.json"),
         Wishes => root.join("wishlist/items.json"),
         Debts => root.join("debts.json"),
         Tasks(s) => folder(root, s)?.join("tasks.json"),

@@ -12,9 +12,8 @@ impl System {
             "projects" => self.projects(),
             "project_add" => self.project_add(&s("path")?, &text_or(a, "name", ""), &text_or(a, "space", ""), a.get("tags"), a.get("launchers")),
             "project_remove" => {
-                let path = s("path")?;
-                let items: Vec<_> = self.load_projects()?.into_iter().filter(|p| p.path != path).collect();
-                self.save_projects(&items)?; // сама папка остаётся
+                let store = crate::store::Store { root: self.root.clone(), repository: self.repository.clone() };
+                store.remove_project(&s("project_id")?)?;
                 done
             }
             "project_space" => {

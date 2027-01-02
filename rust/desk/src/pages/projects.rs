@@ -377,10 +377,14 @@ fn edit_form(app: &Rc<App>, project: &Value, options: &[Value], index: usize, co
     }
 
     let buttons = row(8);
-    let (a, pth) = (app.clone(), path.clone());
+    let (a, pth, project_id) = (app.clone(), path.clone(), text_of(project, "id"));
     let delete = sure("Удалить", "Подтвердить удаление?", move || {
-        close_edit(&a);
-        run_plain(&a, "project_remove", json!({"path": pth}), None);
+        let path = pth.clone();
+        run(&a, "project_remove", json!({"project_id": project_id}), None, move |app, result| {
+            if result.is_some() && app.flag("project-edit") == path {
+                close_edit(app);
+            }
+        });
     });
     delete.add_css_class("debt-delete");
     buttons.append(&delete);

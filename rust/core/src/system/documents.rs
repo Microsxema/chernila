@@ -95,12 +95,27 @@ impl System {
         log::debug!("core:system/documents::load_work");
         let Some(bytes) = self.repository.get(&Key::Work)? else { return Ok(work::Work::default()) };
         let data = serde_json::from_slice::<Obj>(&bytes)?;
-        Ok(serde_json::from_value(Value::Object(data))?)
+        let mut work: work::Work = serde_json::from_value(Value::Object(data))?;
+        // файлы счетов лежат в данных как «~/…», в памяти это полные пути
+        let home = self.home.to_string_lossy().into_owned();
+        for bill in &mut work.invoices {
+            if let Some(full) = bill.get("file").and_then(Value::as_str).map(|p| crate::storage::migrate::expand_home(p, &home)) {
+                bill["file"] = full.into();
+            }
+        }
+        Ok(work)
     }
     pub(super) fn save_work(&self, data: &work::Work) -> Result<()> {
         log::debug!("core:system/documents::save_work");
         let mut doc: Obj = self.repository.get(&Key::Work)?.map(|b| serde_json::from_slice(&b)).transpose()?.unwrap_or_default();
-        doc.extend(to_obj(data));
+        let mut data = data.clone();
+        let home = self.home.to_string_lossy().into_owned();
+        for bill in &mut data.invoices {
+            if let Some(short) = bill.get("file").and_then(Value::as_str).and_then(|p| crate::storage::migrate::collapse_home(p, &home)) {
+                bill["file"] = short.into();
+            }
+        }
+        doc.extend(to_obj(&data));
         self.repository.writer()?.put(&Key::Work, crate::store::to_text(&doc)?.as_bytes())
     }
 }

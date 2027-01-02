@@ -89,13 +89,16 @@ fn store_flow() {
     let t = &desk.tasks(&space).unwrap()[0];
     assert_eq!((&t["column"], &t["title"]), (&json!("doing"), &json!("корзина")));
     // описание, приоритет и проект; пустое значение стирает поле
+    // проект хранится номером и должен существовать
+    assert!(refused(desk.update_task(&space, &tid, &fields(json!({"project": "Api"})))));
+    std::fs::write(tmp.path().join("data/projects.json"), r#"[{"id":"p-api","name":"Api","path":"/srv/api","tags":[]}]"#).unwrap();
     desk.update_task(&space, &tid, &fields(json!({"description": " Проверить доставку ", "priority": "high", "project": "Api"}))).unwrap();
     let t = &desk.tasks(&space).unwrap()[0];
-    assert_eq!((&t["description"], &t["priority"], &t["project"]), (&json!("Проверить доставку"), &json!("high"), &json!("Api")));
+    assert_eq!((&t["description"], &t["priority"], &t["project_id"]), (&json!("Проверить доставку"), &json!("high"), &json!("p-api")));
     assert!(refused(desk.update_task(&space, &tid, &fields(json!({"priority": "urgent"})))));
     desk.update_task(&space, &tid, &fields(json!({"description": "", "priority": ""}))).unwrap();
     let t = &desk.tasks(&space).unwrap()[0];
-    assert!(t.get("description").is_none() && t.get("priority").is_none() && t["project"] == "Api");
+    assert!(t.get("description").is_none() && t.get("priority").is_none() && t["project_id"] == "p-api");
     assert!(refused(desk.add_task(&space, "  #только-тег ", None)));
     assert!(refused(desk.tasks("../..")));
 
