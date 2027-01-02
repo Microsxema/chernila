@@ -6,8 +6,44 @@ function check(){
  const get=s=>document.querySelector(s)
  const expect=x=>{if(!x)throw Error('assertion')}
  try{
+ if(location.hash==='#test-blank'){
+  switchSpace(0);switchTab('Обзор')
+  get('.dashboard-actions button').click()
+  expect(!get('#record-editor form')&&!get('.dashboard-widget input'))
+  expect(get('.widget-body .board-action')&&records('tasks').length===0&&boardColumns().length===0)
+  return
+ }
+ if(location.hash==='#test-empty'){
+  switchSpace(0);switchTab('Обзор')
+  openWidgetForm('zone');get('#record-editor .primary').click()
+  get('.zone-empty .board-shortcut').click()
+  expect(!get('#record-editor form')&&widgets()[1].parent===widgets()[0].id)
+  expect(records('tasks').length===0&&boardColumns().length===0)
+  expect(!get('.zone-grid .widget-body input'))
+  expect(get('.zone-grid .board-action').innerText.trim()==='Настроить доску')
+  get('.dashboard-actions button').click()
+  expect(!get('#record-editor form')&&boardColumns().length===0)
+  expect(records('tasks').length===0&&widgets().filter(w=>w.type==='tasks').length===2)
+  expect(!get('.dashboard-widget form')&&!get('.dashboard-widget input'))
+  get('.widget-body .board-action').click()
+  expect(tab==='Задачи'&&columnsEditing&&document.activeElement===$('column-name'))
+  expect(boardColumns().length===0&&records('tasks').length===0)
+  $('column-name').value='Встречи'
+  $('column-name').form.requestSubmit()
+  switchTab('Обзор')
+  expect(get('.compact').innerText.includes('Встречи')&&records('tasks').length===0)
+  return
+ }
  switchSpace(1)
  if(location.hash==='#test-clock'){ get("#bar-time").click(); expect(get('.clock-panel').getBoundingClientRect().top===46); return }
+ if(location.hash==='#test-direct'){
+  const count=records('tasks').length
+  get('.dashboard-actions button').click()
+  expect(!get('#record-editor form'))
+  expect(get('.dashboard-canvas > .dashboard-widget:last-child').querySelectorAll('.kanban-column').length===3)
+  expect(records('tasks').length===count)
+  return
+ }
  const w=widgets().find(w=>w.type==='tasks')
  get('.widget-head .widget-icon').click()
  const boxes=document.querySelectorAll('.column-picks input')
@@ -47,7 +83,7 @@ function check(){
  }catch(e){document.body.innerText='FAIL '+e+' '+e.stack}
 }
 const html=readFileSync('public/index.html','utf8').replace('</body>',()=>'<script>('+check.toString()+')()</script></body>')
-for(const name of ['columns','narrow','widget','clock','quickadd']){
+for(const name of ['blank','empty','direct','columns','narrow','widget','clock','quickadd']){
  const file=path.resolve('tmp/preview-'+name+'.html')
  writeFileSync(file,html)
  execFileSync('firefox',['--headless','--no-remote','--profile',profile,'--window-size',name==='narrow'?'960,960':'1600,1000','--screenshot',file.replace('.html','.png'),'file://'+file+'#test-'+name],{timeout:20000})
