@@ -326,6 +326,174 @@ fn check_empty_board(app: &Rc<App>, api: &Api, window: &ApplicationWindow) {
     settle();
 }
 
+/// Закрыт ли виджет размытием: сам он или его предок помечен классом режима стримера.
+fn veiled(widget: &Widget) -> bool {
+    let mut at = Some(widget.clone());
+    while let Some(w) = at {
+        if ["blurable", "card-body", "modal-box", "toast", "urgent"].iter().any(|c| w.has_css_class(c)) {
+            return true;
+        }
+        at = w.parent();
+    }
+    false
+}
+
+/// Подписи, поля и списки окна, где есть настоящее название или путь и нет размытия, а также любые подсказки с ними.
+fn stream_uncovered(window: &ApplicationWindow, names: &[String]) -> Vec<String> {
+    let hit = |text: &str| names.iter().any(|n| !n.trim().is_empty() && text.contains(n.as_str()));
+    let mut found = Vec::new();
+    for w in widgets(window) {
+        if !w.is_mapped() {
+            continue;
+        }
+        if let Some(t) = w.tooltip_text().filter(|t| hit(t)) {
+            found.push(format!("подсказка «{t}»"));
+        }
+        if veiled(&w) {
+            continue;
+        }
+        if let Some(l) = w.downcast_ref::<Label>().filter(|l| hit(&l.text())) {
+            found.push(format!("подпись «{}»", l.text()));
+        }
+        if let Some(e) = w.downcast_ref::<Entry>().filter(|e| hit(&e.text())) {
+            found.push(format!("поле «{}»", e.text()));
+        }
+        if let Some(model) = w.downcast_ref::<gtk4::DropDown>().and_then(|d| d.model()).and_then(|m| m.downcast::<gtk4::StringList>().ok()) {
+            for i in 0..model.n_items() {
+                if let Some(text) = model.string(i).filter(|t| hit(t)) {
+                    found.push(format!("пункт списка «{text}»"));
+                }
+            }
+        }
+    }
+    found
+}
+
+/// Тексты подписей пространств в боковой панели и заголовок, в порядке окна.
+fn space_texts(app: &Rc<App>) -> Vec<String> {
+    let mut texts: Vec<String> = widgets(&app.spaces)
+        .into_iter()
+        .filter_map(|w| w.downcast::<Label>().ok())
+        .filter(|l| !l.has_css_class("count"))
+        .map(|l| l.text().to_string())
+        .collect();
+    texts.push(app.title.text().to_string());
+    texts
+}
+
+/// Режим стримера: названия остаются на своих местах под размытием, текст и данные не меняются, названия нажимаются, подсказок с ними нет, при выключении эффект снимается.
+fn check_streamer(
+    app: &Rc<App>,
+    api: &Api,
+    system: &chernila_backend::Client,
+    window: &ApplicationWindow,
+    launch_log: &std::path::Path,
+    folder: &std::path::Path,
+) {
+    let spaces = api.store.spaces().unwrap();
+    assert!(spaces.len() >= 2, "для проверки нужно не меньше двух пространств");
+    let projects = system.call("projects", &json!({})).unwrap();
+    let mut names: Vec<String> = spaces.iter().map(|s| s["name"].as_str().unwrap().to_owned()).collect();
+    names.extend(projects["items"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap().to_owned()));
+    names.push(folder.to_str().unwrap().to_owned());
+    let number = |app: &Rc<App>| spaces.iter().position(|s| s["id"].as_str() == Some(app.space().as_str())).unwrap();
+    let original = app.space();
+
+    app.show("projects");
+    settle();
+    app.drafts.borrow_mut().insert("keep-me".into(), "черновик".into());
+    let plain = space_texts(app);
+    let blurred = |label: &Label| label.has_css_class("blurable");
+    assert!(widgets(&app.spaces).into_iter().filter_map(|w| w.downcast::<Label>().ok()).all(|l| l.has_css_class("blurable") || l.has_css_class("count")));
+    crate::extras::set_stream(app, true, false);
+    settle();
+    assert!(window.has_css_class("stream"));
+
+    // текст меток тот же, размыты только названия: точки, счётчики и кнопки остаются читаемыми
+    assert_eq!(space_texts(app), plain, "текст меток не должен меняться");
+    for name in spaces.iter().map(|s| s["name"].as_str().unwrap()) {
+        let label = find(&app.spaces, "название пространства", |l: &Label| l.text() == name);
+        assert!(blurred(&label), "название «{name}» не размыто");
+    }
+    assert!(blurred(&app.title), "заголовок с названием пространства не размыт");
+    assert!(
+        widgets(&app.spaces).into_iter().filter_map(|w| w.downcast::<Label>().ok()).filter(|l| l.has_css_class("count")).all(|l| !blurred(&l)),
+        "счётчики не размываются"
+    );
+    assert!(
+        widgets(&app.spaces).into_iter().filter_map(|w| w.downcast::<Button>().ok()).all(|b| !b.has_css_class("blurable")),
+        "кнопки пространств не размываются"
+    );
+
+    // проекты: название, путь, ветка и теги размыты, кнопки запуска читаемы
+    let project =
+        projects["items"].as_array().unwrap().iter().find(|p| p["space"].as_str() == Some(original.as_str())).expect("проект в исходном пространстве");
+    let name = project["name"].as_str().unwrap();
+    let title = find(&app.content, "название проекта", |l: &Label| l.text() == name && l.has_css_class("project-name"));
+    assert!(blurred(&title), "название проекта не размыто");
+    let path = find(&app.content, "путь проекта", |l: &Label| l.has_css_class("project-path"));
+    assert!(blurred(&path), "путь проекта не размыт");
+    let launch = button_named(&app.content, "WebStorm");
+    assert!(!veiled(launch.upcast_ref()), "кнопки запуска должны оставаться читаемыми");
+    let shown = stream_uncovered(window, &names);
+    assert!(shown.is_empty(), "проекты: настоящие названия без размытия: {shown:?}");
+    screenshot(window, "stream-projects");
+    let launches = || std::fs::read_to_string(launch_log).unwrap_or_default().lines().filter(|l| *l == folder.to_str().unwrap()).count();
+    let before = launches();
+    click(&app.content, "WebStorm");
+    wait_for("запуск через тестовую заглушку", || (launches() > before).then_some(()));
+
+    // остальные страницы
+    for page in ["overview", "tasks", "notes", "servers", "work", "debts", "wish", "views", "tags", "search"] {
+        app.show(page);
+        settle();
+        let shown = stream_uncovered(window, &names);
+        assert!(shown.is_empty(), "{page}: настоящие названия без размытия: {shown:?}");
+        if page == "overview" {
+            screenshot(window, "stream-overview");
+        }
+    }
+    for section in ["spaces", "behavior", "debug"] {
+        app.set_flag("section", section);
+        app.show("settings");
+        settle();
+        let shown = stream_uncovered(window, &names);
+        assert!(shown.is_empty(), "настройки «{section}»: настоящие названия без размытия: {shown:?}");
+        assert!(!app.title.has_css_class("blurable"), "заголовок «Настройки» должен читаться");
+    }
+    app.set_flag("section", "");
+
+    // переключение нажатием на размытое название
+    app.show("tasks");
+    let other = spaces.iter().enumerate().find(|(i, _)| *i != number(app)).map(|(_, s)| s).unwrap();
+    click(&app.spaces, other["name"].as_str().unwrap());
+    wait_for("другое пространство", || (app.space() == other["id"].as_str().unwrap()).then_some(()));
+    settle();
+    assert_eq!(app.title.text(), other["name"].as_str().unwrap());
+    assert!(blurred(&app.title));
+    let shown = stream_uncovered(window, &names);
+    assert!(shown.is_empty(), "после переключения: настоящие названия без размытия: {shown:?}");
+
+    // выключение: эффект снят, текст, черновик и данные те же
+    app.load(Some(&original));
+    wait_for("исходное пространство", || (app.space() == original).then_some(()));
+    app.show("projects");
+    settle();
+    crate::extras::set_stream(app, false, false);
+    settle();
+    assert!(!window.has_css_class("stream"));
+    assert_eq!(space_texts(app), plain);
+    assert_eq!(app.draft("keep-me"), "черновик");
+    assert_eq!(api.store.spaces().unwrap(), spaces);
+    assert_eq!(system.call("projects", &json!({})).unwrap(), projects);
+    click(&app.content, &format!("Настройки {name}"));
+    settle();
+    find(&app.content, "форма правки проекта вернулась", |w: &Widget| w.has_css_class("compose"));
+    app.flags.borrow_mut().remove("project-edit");
+    app.show("projects");
+    settle();
+}
+
 fn check_workspace_connections(app: &Rc<App>, api: &Api) {
     let home_space = app.space();
     let other_space = api.store.add_space("Другое").unwrap()["id"].as_str().unwrap().to_string();
@@ -667,6 +835,7 @@ fn project_and_debt_workflows() {
     settle();
 
     check_empty_board(&app, &api, &window);
+    check_streamer(&app, &api, &system, &window, &home.join("launch.log"), &folder);
 
     // календарь: страница месяца, типы записей, «Сегодня»
     let day = chrono::Local::now().format("%Y-%m-%d").to_string();

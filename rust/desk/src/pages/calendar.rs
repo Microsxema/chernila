@@ -184,6 +184,7 @@ pub(crate) fn add_on_day(app: &Rc<App>, day: &str, kind: &str) {
         let names: Vec<String> = spaces.iter().map(|s| text_of(s, "name")).collect();
         let space_pick = gtk4::DropDown::new(Some(gtk4::StringList::new(&names.iter().map(String::as_str).collect::<Vec<_>>())), gtk4::Expression::NONE);
         space_pick.set_selected(current as u32);
+        crate::mask::lock_list(&space_pick);
         let options = Rc::new(std::cell::RefCell::new(place_options(&spaces[current])));
         let model = gtk4::StringList::new(&[]);
         let fill = {
@@ -206,8 +207,9 @@ pub(crate) fn add_on_day(app: &Rc<App>, day: &str, kind: &str) {
         }
         // проект выбирается из зарегистрированных, а не набирается руками
         let choices = super::tasks::project_choices(&a);
-        let project_names: Vec<&str> = std::iter::once("Без проекта").chain(choices.iter().map(|p| p.1.as_str())).collect();
-        let project = gtk4::DropDown::new(Some(gtk4::StringList::new(&project_names)), gtk4::Expression::NONE);
+        let project_names: Vec<String> = std::iter::once("Без проекта".to_string()).chain(choices.iter().map(|p| p.1.clone())).collect();
+        let project = gtk4::DropDown::new(Some(gtk4::StringList::new(&project_names.iter().map(String::as_str).collect::<Vec<_>>())), gtk4::Expression::NONE);
+        crate::mask::lock_list(&project);
 
         let grid = gtk4::Grid::new();
         grid.set_column_spacing(10);
@@ -381,7 +383,7 @@ pub fn page(app: &Rc<App>) -> Widget {
             chip.add_css_class("cal-chip");
             chip.add_css_class("cal-money");
             chip.set_xalign(0.0);
-            chip.set_tooltip_text(Some(&day_money.iter().map(|e| money_line(e)).collect::<Vec<_>>().join("\n")));
+            crate::mask::tip(&chip, &day_money.iter().map(|e| money_line(e)).collect::<Vec<_>>().join("\n"));
             inner.append(&chip);
         }
         if day_tasks.len() > 2 {

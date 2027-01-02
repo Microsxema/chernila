@@ -83,19 +83,22 @@ fn view(app: &Rc<App>, data: &Value) -> Widget {
         let top = row(8);
         let title = text_of(p, "name");
         let name = label(&title);
+        // название, путь, ветка и теги в режиме стримера размыты; размер и положение текста не меняются
+        crate::mask::veil(&name);
         name.add_css_class("project-name");
         name.set_wrap(false);
         name.set_ellipsize(EllipsizeMode::End);
         name.set_max_width_chars(36);
-        name.set_tooltip_text(Some(&title));
+        crate::mask::tip(&name, &title);
         top.append(&name);
         // ветка git рядом с названием
         if let Some(branch) = p["branch"].as_str() {
             let chip = row(4);
             chip.set_valign(Align::Center);
-            chip.set_tooltip_text(Some(&format!("Ветка {branch}")));
+            crate::mask::tip(&chip, &format!("Ветка {branch}"));
             chip.append(&crate::icons::glyph(crate::icons::BRANCH, 13));
             let text = label(branch);
+            crate::mask::veil(&text);
             text.add_css_class("project-branch");
             text.set_wrap(false);
             text.set_ellipsize(EllipsizeMode::End);
@@ -104,17 +107,19 @@ fn view(app: &Rc<App>, data: &Value) -> Widget {
             top.append(&chip);
         }
         if let Some(t) = tag_line(app, &p["tags"]) {
+            crate::mask::veil(&t);
             top.append(&t);
         }
         info.append(&top);
         let short = label(&text_of(p, "short"));
+        crate::mask::veil(&short);
         short.add_css_class("muted");
         short.add_css_class("project-path");
         short.set_xalign(0.0);
         short.set_wrap(false);
         short.set_ellipsize(EllipsizeMode::Middle);
         short.set_width_chars(12);
-        short.set_tooltip_text(Some(&path));
+        crate::mask::tip(&short, &path);
         info.append(&short);
         head.append(&info);
         if p["exists"].as_bool().unwrap_or(false) {
@@ -149,7 +154,7 @@ fn view(app: &Rc<App>, data: &Value) -> Widget {
             line.append(&super::launchers::editor(app, &path, &p["launchers"], p["custom"].as_bool().unwrap_or(false), &options));
         }
         let tags = p["tags"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(" ");
-        rows.borrow_mut().push((line.clone(), format!("{title} {tags} {path} {}", text_of(p, "branch")).to_lowercase()));
+        rows.borrow_mut().push((line.clone(), format!("{} {tags} {path} {}", text_of(p, "name"), text_of(p, "branch")).to_lowercase()));
         grid.append(&line);
     }
     page.append(&grid);
@@ -171,10 +176,11 @@ fn head(app: &Rc<App>, count: usize, rows: &Rc<RefCell<Vec<(gtk4::Box, String)>>
     log::trace!("desk:pages/projects::head({})", [chernila_core::journal::arg("count", &count)].join(", "));
     let head = section_head("Проекты", count);
     let a = app.clone();
-    head.append(&section_add("Добавить проект", move || {
+    let add = section_add("Добавить проект", move || {
         a.set_flag("project-add", if a.flag("project-add") == "1" { "0" } else { "1" });
         a.redraw_page();
-    }));
+    });
+    head.append(&add);
 
     let search_box = row(8);
     search_box.add_css_class("search-box");
@@ -192,6 +198,8 @@ fn head(app: &Rc<App>, count: usize, rows: &Rc<RefCell<Vec<(gtk4::Box, String)>>
     let rows = rows.clone();
     search.connect_changed(move |e| apply_search(&rows, &e.text()));
     search_box.append(&search);
+    // набранное в поиске может быть названием проекта
+    crate::mask::veil(&search_box);
     head.append(&search_box);
 
     head
@@ -206,6 +214,8 @@ fn add_form(app: &Rc<App>, options: &[Value], defaults: &[Value], add: Rc<dyn Fn
     let card = column(12);
     card.add_css_class("line");
     card.add_css_class("compose");
+    // поля формы содержат настоящие названия и пути: в режиме стримера форма размыта
+    crate::mask::veil(&card);
     let a = app.clone();
     card.append(&dialog_head("Добавление проекта", move || {
         clear_project_form(&a);
@@ -313,6 +323,8 @@ fn edit_form(app: &Rc<App>, project: &Value, options: &[Value], index: usize, co
     let card = column(12);
     card.add_css_class("line");
     card.add_css_class("compose");
+    // поля формы содержат настоящие названия и пути: в режиме стримера форма размыта
+    crate::mask::veil(&card);
     let a = app.clone();
     card.append(&dialog_head(&format!("Настройки · {}", text_of(project, "name")), move || {
         close_edit(&a);

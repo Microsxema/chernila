@@ -668,13 +668,8 @@ fn signals(backend: &Client, notified: &Mutex<HashSet<String>>) -> Vec<Value> {
             seen.insert(key);
             // залипающее окно только у того, что нельзя пропустить; остальное тихо ложится в список уведомлений
             let urgency = if ["battery", "disk", "task"].contains(&kind) { "critical" } else { "normal" };
-            let _ = chernila_core::proc::detached(Command::new("notify-send").args([
-                "-u",
-                urgency,
-                "--",
-                item["title"].as_str().unwrap_or(""),
-                item["why"].as_str().unwrap_or(""),
-            ]));
+            let (title, body) = crate::mask::notice(item["title"].as_str().unwrap_or(""), item["why"].as_str().unwrap_or(""));
+            let _ = chernila_core::proc::detached(Command::new("notify-send").args(["-u", urgency, "--", &title, &body]));
         }
     }
     // напоминания: доставленными они помечаются только после того, как уведомление ушло; не ушло — вернутся при следующей проверке
@@ -692,7 +687,8 @@ fn signals(backend: &Client, notified: &Mutex<HashSet<String>>) -> Vec<Value> {
                 true // уведомления выключены в настройках: напоминание считается обработанным
             } else if can_notify {
                 let urgency = if item["urgent"] == true { "critical" } else { "normal" };
-                notify_with_timeout(urgency, item["title"].as_str().unwrap_or(""), item["body"].as_str().unwrap_or(""))
+                let (title, body) = crate::mask::notice(item["title"].as_str().unwrap_or(""), item["body"].as_str().unwrap_or(""));
+                notify_with_timeout(urgency, &title, &body)
             } else {
                 false
             };

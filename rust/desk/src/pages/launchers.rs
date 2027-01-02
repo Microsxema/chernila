@@ -242,7 +242,7 @@ fn fill(app: &Rc<App>, path: &str, state: &Rc<RefCell<Vec<Line>>>, holder: &GBox
             let b = button(text);
             b.add_css_class("soft");
             b.add_css_class("order");
-            b.set_tooltip_text(Some(tip));
+            crate::mask::tip(&b, tip);
             b.set_sensitive(to.is_some());
             if let Some(to) = to {
                 let (a, p, s, h) = (app.clone(), path.to_string(), state.clone(), holder.clone());

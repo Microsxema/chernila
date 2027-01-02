@@ -414,6 +414,8 @@ pub fn render_spaces(app: &Rc<App>) {
         inner.append(&dot);
         let name = label(&text_of(s, "name"));
         name.set_hexpand(true);
+        // название пространства в режиме стримера размыто; точка цвета, счётчик и выделение остаются видны
+        crate::mask::veil(&name);
         inner.append(&name);
         let open = s["open"].as_i64().unwrap_or(0);
         if open > 0 {
@@ -441,7 +443,14 @@ pub fn render_title(app: &Rc<App>) {
     let data = app.data.borrow().clone();
     let page = app.page_name();
     let current = data["spaces"].as_array().and_then(|l| l.iter().find(|s| s["id"] == data["space"])).map(|s| text_of(s, "name")).unwrap_or_default();
-    app.title.set_text(titles(&page).map(String::from).unwrap_or(current).as_str());
+    let fixed = titles(&page).map(String::from);
+    // размывается только название пространства; заголовки страниц вроде «Настройки» читаемы
+    if fixed.is_some() {
+        crate::mask::unveil(&app.title);
+    } else {
+        crate::mask::veil(&app.title);
+    }
+    app.title.set_text(fixed.unwrap_or(current).as_str());
 }
 
 /// Перерисовать окно: пространства, вкладки, заголовок, срочное и текущая страница.
@@ -482,7 +491,8 @@ pub fn render(app: &Rc<App>) {
     if page != "overview" {
         crate::pages::overview::drop_tools(app);
     }
-    if page == "overview" {
+    // на «Обзоре» размыты сами карточки; список проектов не размыт: в нём только псевдонимы, пути, ветки и теги скрыты
+    if page == "overview" || page == "projects" {
         app.content.remove_css_class("blurable");
     } else {
         app.content.add_css_class("blurable");
@@ -523,7 +533,7 @@ pub fn render_urgent(app: &Rc<App>) {
         if a["level"] == 2 {
             b.add_css_class("late");
         }
-        b.set_tooltip_text(Some(&text_of(a, "why")));
+        crate::mask::tip(&b, &text_of(a, "why"));
         let (x, a) = (app.clone(), a.clone());
         b.connect_clicked(move |_| open_alert(&x, &a));
         app.urgent.append(&b);

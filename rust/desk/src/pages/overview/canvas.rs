@@ -122,7 +122,7 @@ pub(super) fn head_button(text: &str, tip: &str) -> gtk4::Button {
     );
     let b = button(text);
     b.add_css_class("cardbtn");
-    b.set_tooltip_text(Some(tip));
+    crate::mask::tip(&b, tip);
     b
 }
 
@@ -217,10 +217,17 @@ thread_local! {
 pub fn page(app: &Rc<App>) -> Widget {
     let root = column(8);
     let tools = row(6);
-    tools.add_css_class("canvas-tools");
-    // кнопки живут в строке записи, справа от поля: отдельная строка холсту не нужна
+    // кнопки живут в строке записи, справа от поля: отдельная строка холсту не нужна.
+    // В узком окне они прокручиваются, а не распирают окно шире экрана
+    let strip = ScrolledWindow::builder()
+        .child(&tools)
+        .hscrollbar_policy(gtk4::PolicyType::External)
+        .vscrollbar_policy(gtk4::PolicyType::Never)
+        .propagate_natural_width(true)
+        .build();
+    strip.add_css_class("canvas-tools");
     drop_tools(app);
-    app.quick_row.append(&tools);
+    app.quick_row.append(&strip);
     let scroll = ScrolledWindow::builder().vexpand(true).hexpand(true).build();
     scroll.add_css_class("canvas");
     root.append(&scroll);

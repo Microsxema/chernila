@@ -41,7 +41,7 @@ pub fn section_add(tip: &str, on_add: impl Fn() + 'static) -> gtk4::Button {
         }
     }
     b.add_css_class("section-add");
-    b.set_tooltip_text(Some(tip));
+    crate::mask::tip(&b, tip);
     b.update_property(&[gtk4::accessible::Property::Label(tip)]);
     b.set_size_request(CONTROL, CONTROL);
     b.connect_clicked(move |_| on_add());
@@ -63,7 +63,7 @@ pub fn menu_button(tip: &str, on: impl Fn() + 'static) -> gtk4::Button {
     log::trace!("desk:pages/records::menu_button({})", [chernila_core::journal::arg("tip", &tip)].join(", "));
     let b = button("⋯");
     b.add_css_class("dots");
-    b.set_tooltip_text(Some(tip));
+    crate::mask::tip(&b, tip);
     b.update_property(&[gtk4::accessible::Property::Label(tip)]);
     b.set_size_request(CONTROL, CONTROL);
     b.connect_clicked(move |_| on());

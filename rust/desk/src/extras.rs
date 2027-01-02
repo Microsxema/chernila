@@ -147,7 +147,7 @@ pub fn calendar(app: &Rc<App>, year: i32, month: u32, chosen: String) {
             let t = button(text);
             t.add_css_class("flat");
             t.add_css_class("mini-tool");
-            t.set_tooltip_text(Some(tip));
+            crate::mask::tip(&t, tip);
             t
         };
         let now = tool("Сегодня", "Перейти к сегодняшнему дню");
@@ -655,6 +655,7 @@ pub fn set_stream(app: &Rc<App>, on: bool, save: bool) {
     } else {
         app.window.remove_css_class("stream");
     }
+    crate::mask::set_on(on);
     let mut child = app.common.first_child();
     while let Some(w) = child {
         if w.widget_name() == "stream" {
@@ -676,6 +677,10 @@ pub fn set_stream(app: &Rc<App>, on: bool, save: bool) {
                 app.fail(&e);
             }
         });
+    }
+    // названия в боковой панели, заголовке и страницах рисуются заново с настоящими или скрытыми именами; черновики остаются в `drafts`
+    if app.data.borrow()["spaces"].is_array() {
+        app.render();
     }
 }
 

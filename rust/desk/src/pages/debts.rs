@@ -390,7 +390,7 @@ fn debt_row(app: &Rc<App>, d: &Value, late: bool) -> gtk4::Box {
     let who = label(&text_of(d, "who"));
     who.add_css_class("line-title");
     if let Ok(date) = chrono::NaiveDate::parse_from_str(&text_of(d, "date"), "%Y-%m-%d") {
-        who.set_tooltip_text(Some(&format!("Дата записи: {}", date.format("%d.%m.%Y"))));
+        crate::mask::tip(&who, &format!("Дата записи: {}", date.format("%d.%m.%Y")));
     }
     identity.append(&who);
     let due = text_of(d, "due");
@@ -398,7 +398,7 @@ fn debt_row(app: &Rc<App>, d: &Value, late: bool) -> gtk4::Box {
         let date = chrono::NaiveDate::parse_from_str(&due, "%Y-%m-%d").map_or_else(|_| due.clone(), |d| d.format("%d.%m.%Y").to_string());
         let deadline = label(&format!("{} {date}", if late { "Просрочен с" } else { "до" }));
         deadline.add_css_class(if late { "late-text" } else { "muted" });
-        deadline.set_tooltip_text(Some(&due));
+        crate::mask::tip(&deadline, &due);
         identity.append(&deadline);
     }
     if let Some(t) = tag_line(app, &d["tags"]) {

@@ -152,7 +152,7 @@ pub fn page(app: &Rc<App>) -> Widget {
     clear.connect_clicked(move |_| set_query(&a, ""));
     line.append(&clear);
     page.append(&line);
-    let hint = label("Фильтры можно сочетать · тип:задача · проект:Имя · пространство:Личное · #тег · -#тег · выполнено · просрочено · дата:2026-12-31");
+    let hint = label("Фильтры можно сочетать · тип:задача · проект:Имя · пространство:Имя · #тег · -#тег · выполнено · просрочено · дата:2026-12-31");
     hint.add_css_class("muted");
     hint.set_xalign(0.0);
     page.append(&hint);

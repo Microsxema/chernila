@@ -5,6 +5,7 @@ mod extras;
 mod highlight;
 mod icons;
 mod loadstat;
+mod mask;
 mod math;
 mod md;
 mod media;

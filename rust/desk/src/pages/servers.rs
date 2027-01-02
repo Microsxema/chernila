@@ -240,7 +240,7 @@ fn tunnel_row(app: &Rc<App>, grid: &Grid, t: &Value) -> gtk4::Box {
     let name = row(8);
     let dot = label("●");
     dot.add_css_class(state_class(&state));
-    dot.set_tooltip_text(Some(&text_of(t, "text")));
+    crate::mask::tip(&dot, &text_of(t, "text"));
     let n = label(&text_of(t, "name"));
     n.add_css_class("record-name");
     name.append(&dot);

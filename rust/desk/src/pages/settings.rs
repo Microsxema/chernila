@@ -100,7 +100,11 @@ pub fn page(app: &Rc<App>) -> Widget {
         "behavior" => behavior_view(app, &holder),
         "icons" => fetch(app, &holder, "tray_icons", icons_view),
         "keys" => holder.append(&keys_view(&bar)),
-        _ => holder.append(&debug_view(app)),
+        _ => {
+            // журнал занимает всё свободное место раздела
+            holder.set_vexpand(true);
+            holder.append(&debug_view(app));
+        }
     }
     panel.append(&bar);
     panel.append(&scroll);
@@ -538,15 +542,14 @@ fn spaces_view(app: &Rc<App>) -> Widget {
         let dots = row(6);
         dots.set_margin_top(10);
         for color in &colors {
+            // заполненный кружок; выбранный обведён светлым кольцом, как в форме колонки
             let dot = button("");
             dot.add_css_class("swatch");
+            dot.add_css_class(&format!("swatch-{}", color.trim_start_matches('#').to_lowercase()));
             if *color == text_of(s, "color") {
-                dot.add_css_class("on");
+                dot.add_css_class("picked");
             }
-            if let Some(l) = dot.child().and_then(|c| c.downcast::<gtk4::Label>().ok()) {
-                l.set_use_markup(true);
-                l.set_markup(&format!("<span foreground=\"{color}\" size=\"x-large\">●</span>"));
-            }
+            crate::mask::tip(&dot, color);
             let (a, id, color) = (app.clone(), id.clone(), color.clone());
             dot.connect_clicked(move |_| {
                 a.act_then("color_space", json!({"space": id, "color": color}), |a, _| a.redraw_page());
@@ -918,7 +921,7 @@ fn keys_view(bar: &GBox) -> Widget {
                 cmd.set_max_width_chars(48);
                 cmd.set_xalign(1.0);
                 cmd.set_valign(Align::Center);
-                line.set_tooltip_text(Some(&r.cmd));
+                crate::mask::tip(&line, &r.cmd);
                 line.append(&cmd);
             }
             card.append(&line);
@@ -1106,7 +1109,7 @@ fn debug_view(app: &Rc<App>) -> Widget {
     for (name, color) in tags {
         buffer.create_tag(Some(name), &[("foreground", &color)]);
     }
-    let scroll = ScrolledWindow::builder().child(&view).min_content_height(240).build();
+    let scroll = ScrolledWindow::builder().child(&view).min_content_height(240).vexpand(true).build();
     let info = muted("");
     let asking = Rc::new(Cell::new(false));
     let first = Rc::new(Cell::new(true));
@@ -1249,6 +1252,8 @@ fn debug_view(app: &Rc<App>) -> Widget {
     root.append(&ui::group_title("Режим отладки"));
     root.append(&mode);
     root.append(&ui::group_title("Журнал"));
+    b.set_vexpand(true);
+    root.set_vexpand(true);
     root.append(&b);
     root.upcast()
 }

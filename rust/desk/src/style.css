@@ -491,17 +491,6 @@ window.desk button.chip.on:backdrop {
 .search button.chip:backdrop {
   padding: 3px 10px;
 }
-window.desk button.swatch,
-window.desk button.swatch:backdrop {
-  padding: 0 6px;
-  min-height: 30px;
-  border-radius: 8px;
-  background: transparent;
-}
-window.desk button.swatch.on,
-window.desk button.swatch.on:backdrop {
-  background: #403e3c;
-}
 .ok {
   color: #879a39;
 }
@@ -1469,7 +1458,7 @@ window.desk button.swatch {
   min-width: 28px;
   min-height: 28px;
   padding: 0;
-  border-radius: 14px;
+  border-radius: 999px;
   border: 2px solid transparent;
   box-shadow: none;
 }
@@ -1715,4 +1704,9 @@ window.desk button.empty-action:hover {
 }
 .empty-plus {
   color: #da702c;
+}
+window.desk button.swatch.swatch-878580,
+window.desk button.swatch.swatch-878580:backdrop {
+  background: #878580;
+  background-image: none;
 }

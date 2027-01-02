@@ -540,7 +540,7 @@ fn column_title(app: &Rc<App>, c: &Value, i: usize, (count, open): (usize, usize
     n.set_single_line_mode(true);
     n.set_ellipsize(gtk4::pango::EllipsizeMode::None);
     if limit > 0 {
-        n.set_tooltip_text(Some(&format!("Открытых: {open} из {limit}. Всего в колонке: {count}")));
+        crate::mask::tip(&n, &format!("Открытых: {open} из {limit}. Всего в колонке: {count}"));
     }
     n.add_css_class("chip");
     if limit > 0 && open as i64 > limit {
@@ -584,7 +584,7 @@ fn column_title(app: &Rc<App>, c: &Value, i: usize, (count, open): (usize, usize
     if collapsed {
         name.set_visible(false);
         add.set_visible(false);
-        head.set_tooltip_text(Some(&shown));
+        crate::mask::tip(&head, &shown);
     }
     head
 }
@@ -594,7 +594,7 @@ fn tool_button(text: &str, tip: &str) -> gtk4::Button {
     log::trace!("desk:pages/tasks::tool_button({})", [chernila_core::journal::arg("text", &text), chernila_core::journal::arg("tip", &tip)].join(", "));
     let b = button(text);
     b.add_css_class("cardbtn");
-    b.set_tooltip_text(Some(tip));
+    crate::mask::tip(&b, tip);
     b
 }
 
@@ -875,8 +875,9 @@ fn edit_form(app: &Rc<App>, task: &Value) -> gtk4::Box {
     });
     // проект выбирается из зарегистрированных: в записи хранится его номер, название подтягивается при чтении
     let choices = project_choices(app);
-    let project_names: Vec<&str> = std::iter::once("Без проекта").chain(choices.iter().map(|p| p.1.as_str())).collect();
-    let project = gtk4::DropDown::new(Some(StringList::new(&project_names)), gtk4::Expression::NONE);
+    let project_names: Vec<String> = std::iter::once("Без проекта".to_string()).chain(choices.iter().map(|p| p.1.clone())).collect();
+    let project = gtk4::DropDown::new(Some(StringList::new(&project_names.iter().map(String::as_str).collect::<Vec<_>>())), gtk4::Expression::NONE);
+    crate::mask::lock_list(&project);
     project.set_selected(choices.iter().position(|p| p.0 == app.draft("te-project")).map_or(0, |i| i as u32 + 1));
     let a = app.clone();
     project.connect_selected_notify(move |p| {
@@ -1120,7 +1121,7 @@ fn column_form(app: &Rc<App>, current: &Value) -> gtk4::Box {
     for (hex, name) in PALETTE {
         let b = gtk4::Button::new();
         b.add_css_class("swatch");
-        b.set_tooltip_text(Some(name));
+        crate::mask::tip(&b, name);
         let class = format!("swatch-{}", hex.trim_start_matches('#'));
         b.add_css_class(&class);
         if app.draft("ce-color") == hex {
